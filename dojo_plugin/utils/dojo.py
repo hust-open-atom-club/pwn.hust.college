@@ -416,9 +416,15 @@ def get_current_dojo_challenge(user=None):
     if not container:
         return None
 
-    return (
-        DojoChallenges.query
-        .filter(DojoChallenges.id == container.labels.get("dojo.challenge_id"),
-                DojoChallenges.dojo == Dojos.from_id(container.labels.get("dojo.dojo_id")).first())
-        .first()
-    )
+    dojo_id = container.labels.get("dojo.dojo_id")
+    module_id = container.labels.get("dojo.module_id")
+    challenge_id = container.labels.get("dojo.challenge_id")
+
+    if not all((dojo_id, module_id, challenge_id)):
+        return None
+
+    return DojoChallenges.from_id(
+        dojo_id,
+        module_id,
+        challenge_id,
+    ).one_or_none()

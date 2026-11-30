@@ -74,6 +74,40 @@ def test_start_challenge(example_dojo, admin_session):
     start_challenge(example_dojo, "world", "earth", session=admin_session)
 
 @pytest.mark.dependency(depends=["test_create_dojo"])
+def test_current_challenge_disambiguates_duplicate_slugs(example_dojo, admin_session):
+    dojo = create_dojo_yml(f"""
+id: duplicate-slug-{''.join(random.choices(string.ascii_lowercase, k=8))}
+type: public
+modules:
+  - id: module-a
+    challenges:
+      - id: same-challenge
+        import:
+          dojo: {example_dojo}
+          module: world
+          challenge: earth
+  - id: module-b
+    challenges:
+      - id: same-challenge
+        import:
+          dojo: {example_dojo}
+          module: world
+          challenge: mars
+""", session=admin_session)
+
+    for module in ("module-a", "module-b"):
+        start_challenge(dojo, module, "same-challenge", session=admin_session)
+        response = admin_session.get(f"{PROTO}://{HOST}/pwncollege_api/v1/docker")
+        assert response.status_code == 200
+        assert response.json() == {
+            "success": True,
+            "dojo": dojo,
+            "module": module,
+            "challenge": "same-challenge",
+        }
+
+
+@pytest.mark.dependency(depends=["test_create_dojo"])
 def test_join_dojo(admin_session, example_dojo, guest_dojo_admin):
     random_user_name, random_session = guest_dojo_admin
     response = random_session.get(f"{PROTO}://{HOST}/dojo/{example_dojo}/join/")

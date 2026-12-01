@@ -34,4 +34,4 @@
 
 携手合作，我们能让这个项目为所有人变得更出色！
 
-🚀 更多详情请参考 [CONTRIBUTING.md](/CONTRIBUTING.md)。
+🚀 更多详情请参考 [贡献指南](./CONTRIBUTING.md)。

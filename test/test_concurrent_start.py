@@ -60,3 +60,73 @@ def test_concurrent_start_single_container(example_dojo, random_user):
     assert active["dojo"] == example_dojo
     assert active["module"] == "world"
     assert active["challenge"] == "earth"
+
+
+def test_stop_challenge_removes_container_and_is_idempotent(example_dojo, random_user):
+    user_name, session = random_user
+
+    started = session.post(
+        f"{PROTO}://{HOST}/pwncollege_api/v1/docker",
+        json=dict(dojo=example_dojo, module="world", challenge="earth"),
+    )
+    assert started.status_code == 200
+    assert started.json()["success"], started.json()
+
+    user_id = get_user_id(user_name)
+    assert len(docker_ps_q(f"name=user_{user_id}")) == 1
+
+    stopped = session.delete(f"{PROTO}://{HOST}/pwncollege_api/v1/docker")
+    assert stopped.status_code == 200
+    assert stopped.json()["success"], stopped.json()
+
+    assert docker_ps_q(f"name=user_{user_id}") == [], "the container should be removed"
+    active = session.get(f"{PROTO}://{HOST}/pwncollege_api/v1/docker").json()
+    assert not active["success"], active
+
+    # stopping again is a no-op, not an error
+    again = session.delete(f"{PROTO}://{HOST}/pwncollege_api/v1/docker")
+    assert again.status_code == 200
+    assert again.json()["success"], again.json()
+
+
+def test_stop_during_start_never_leaves_half_initialized_container(example_dojo, random_user):
+    user_name, session = random_user
+    second_session = login(user_name, user_name)
+
+    barrier = threading.Barrier(2)
+
+    def synchronized_start():
+        barrier.wait(timeout=30)
+        return session.post(
+            f"{PROTO}://{HOST}/pwncollege_api/v1/docker",
+            json=dict(dojo=example_dojo, module="world", challenge="earth"),
+        )
+
+    def synchronized_stop():
+        barrier.wait(timeout=30)
+        return second_session.delete(f"{PROTO}://{HOST}/pwncollege_api/v1/docker")
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        start_future = executor.submit(synchronized_start)
+        stop_future = executor.submit(synchronized_stop)
+        start_response = start_future.result(timeout=120)
+        stop_response = stop_future.result(timeout=120)
+
+    assert start_response.status_code == 200
+    assert stop_response.status_code == 200
+    start_result = start_response.json()
+    stop_result = stop_response.json()
+
+    user_id = get_user_id(user_name)
+    containers = docker_ps_q(f"name=user_{user_id}")
+    active = session.get(f"{PROTO}://{HOST}/pwncollege_api/v1/docker").json()
+
+    if containers:
+        # the start won the race: the challenge must be running and usable
+        assert start_result["success"], start_result
+        assert len(containers) == 1, containers
+        assert active["success"], active
+    else:
+        # the stop won the race: no container may be left behind
+        assert stop_result["success"], stop_result
+        assert not active["success"], active

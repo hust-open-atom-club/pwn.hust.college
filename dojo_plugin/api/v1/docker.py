@@ -292,6 +292,57 @@ class RunDocker(Resource):
                 pass
         return {"success": True}
 
+    @authed_only
+    def delete(self):
+        """Stop the current user's challenge container.
+
+        The container is removed, but the persistent home directory stays
+        mounted, so files survive into the next challenge. Stopping is
+        idempotent: with no running container the call still succeeds.
+        """
+        user = get_current_user()
+
+        # Same lock as the start path: a stop must not interrupt a start
+        # that is still initializing the container.
+        redis_client = redis.from_url(os.environ["REDIS_URL"])
+        lock = redis_client.lock(
+            f"user.{user.id}.docker.lock",
+            timeout=CHALLENGE_START_LOCK_TIMEOUT,
+            thread_local=False,
+        )
+        try:
+            acquired = lock.acquire(blocking=False)
+        except redis.exceptions.RedisError as e:
+            # fail closed: without a reachable redis a stop cannot exclude
+            # a concurrent start
+            print(f"ERROR: docker lock unreachable for {user.id}: {e}", file=sys.stderr, flush=True)
+            return {"success": False, "error": "Docker failed"}
+        if not acquired:
+            return {"success": False, "error": f"Challenge is already starting; try again in {CHALLENGE_START_LOCK_TIMEOUT} seconds"}
+
+        try:
+            try:
+                container = docker.from_env().containers.get(f"user_{user.id}")
+            except docker.errors.NotFound:
+                container = None
+            if container is not None:
+                container.remove(force=True)
+                try:
+                    container.wait(condition="removed")
+                except docker.errors.NotFound:
+                    pass
+        except docker.errors.APIError as e:
+            print(f"ERROR: failed to stop challenge container for {user.id}: {e}", file=sys.stderr, flush=True)
+            return {"success": False, "error": "Docker failed"}
+        finally:
+            # CTFd 3.6.0 pins redis-py 4.5.5, which has no raise_on_release_error;
+            # release manually so an expired lock cannot discard the result
+            try:
+                lock.release()
+            except redis.exceptions.LockNotOwnedError:
+                pass
+        return {"success": True}
+
 
     @authed_only
     def get(self):

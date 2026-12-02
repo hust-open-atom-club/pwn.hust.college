@@ -320,21 +320,47 @@ class RunDocker(Resource):
         if not acquired:
             return {"success": False, "error": f"Challenge is already starting; try again in {CHALLENGE_START_LOCK_TIMEOUT} seconds"}
 
+        # Renew the lock while the docker calls run: a slow or stalled daemon
+        # must not let the lock expire and admit a concurrent start that this
+        # call would then remove. Same pattern as the start path.
+        stop_renewal = threading.Event()
+
+        def renew_lock():
+            while not stop_renewal.wait(CHALLENGE_START_LOCK_TIMEOUT // 3):
+                try:
+                    lock.extend(CHALLENGE_START_LOCK_TIMEOUT, replace_ttl=True)
+                except redis.exceptions.LockNotOwnedError:
+                    print(f"ERROR: lost challenge stop lock for {user.id}", file=sys.stderr, flush=True)
+                    return
+                except redis.exceptions.RedisError:
+                    # transient connection/timeout errors: retry on the next tick
+                    pass
+
+        renewal = threading.Thread(target=renew_lock, daemon=True)
+        renewal.start()
         try:
             try:
                 container = docker.from_env().containers.get(f"user_{user.id}")
             except docker.errors.NotFound:
                 container = None
             if container is not None:
-                container.remove(force=True)
                 try:
-                    container.wait(condition="removed")
+                    container.remove(force=True)
                 except docker.errors.NotFound:
+                    # the container was auto-removed (idle timeout) in between;
+                    # the requested state is already reached
                     pass
+                else:
+                    try:
+                        container.wait(condition="removed")
+                    except docker.errors.NotFound:
+                        pass
         except docker.errors.APIError as e:
             print(f"ERROR: failed to stop challenge container for {user.id}: {e}", file=sys.stderr, flush=True)
             return {"success": False, "error": "Docker failed"}
         finally:
+            stop_renewal.set()
+            renewal.join(timeout=CHALLENGE_START_LOCK_TIMEOUT)
             # CTFd 3.6.0 pins redis-py 4.5.5, which has no raise_on_release_error;
             # release manually so an expired lock cannot discard the result
             try:

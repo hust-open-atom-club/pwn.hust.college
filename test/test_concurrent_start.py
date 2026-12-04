@@ -75,7 +75,9 @@ def test_stop_challenge_removes_container_and_is_idempotent(example_dojo, random
     user_id = get_user_id(user_name)
     assert len(docker_ps_q(f"name=user_{user_id}")) == 1
 
-    stopped = session.delete(f"{PROTO}://{HOST}/pwncollege_api/v1/docker")
+    # json={} makes the request carry Content-Type: application/json; a
+    # bodyless DELETE would take the form-nonce CSRF path and get 403
+    stopped = session.delete(f"{PROTO}://{HOST}/pwncollege_api/v1/docker", json={})
     assert stopped.status_code == 200
     assert stopped.json()["success"], stopped.json()
 
@@ -84,7 +86,7 @@ def test_stop_challenge_removes_container_and_is_idempotent(example_dojo, random
     assert not active["success"], active
 
     # stopping again is a no-op, not an error
-    again = session.delete(f"{PROTO}://{HOST}/pwncollege_api/v1/docker")
+    again = session.delete(f"{PROTO}://{HOST}/pwncollege_api/v1/docker", json={})
     assert again.status_code == 200
     assert again.json()["success"], again.json()
 
@@ -104,7 +106,7 @@ def test_stop_during_start_never_leaves_half_initialized_container(example_dojo,
 
     def synchronized_stop():
         barrier.wait(timeout=30)
-        return second_session.delete(f"{PROTO}://{HOST}/pwncollege_api/v1/docker")
+        return second_session.delete(f"{PROTO}://{HOST}/pwncollege_api/v1/docker", json={})
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         start_future = executor.submit(synchronized_start)

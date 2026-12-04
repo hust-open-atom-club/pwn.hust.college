@@ -355,7 +355,10 @@ class RunDocker(Resource):
                         container.wait(condition="removed")
                     except docker.errors.NotFound:
                         pass
-        except docker.errors.APIError as e:
+        except (docker.errors.APIError, docker.errors.DockerException) as e:
+            # DockerException covers a daemon that is unreachable or a
+            # transport failure while the client is built; report it like the
+            # start path instead of returning a bare HTTP 500
             print(f"ERROR: failed to stop challenge container for {user.id}: {e}", file=sys.stderr, flush=True)
             return {"success": False, "error": "Docker failed"}
         finally:

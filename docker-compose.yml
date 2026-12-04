@@ -256,7 +256,7 @@ services:
     image: grafana/grafana:latest
     restart: always
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_SERVER_ROOT_URL=http://localhost/monitoring/
       - GF_SERVER_SERVE_FROM_SUB_PATH=true
@@ -342,7 +342,7 @@ services:
     image: nginx/nginx-prometheus-exporter:latest
     restart: always
     ports:
-      - "9113:9113"
+      - "127.0.0.1:9113:9113"
     command:
       - --nginx.scrape-uri=http://nginx/nginx_status
     networks:

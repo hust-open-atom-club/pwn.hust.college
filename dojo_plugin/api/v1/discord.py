@@ -56,14 +56,13 @@ class DiscordActivity(Resource):
         if not dojo_challenge:
             return {"success": True, "activity": None}
 
-        dojo_challenge = dojo_challenge.resolve()
         activity = {
             "challenge": {
                 "dojo": dojo_challenge.dojo.name,
                 "module": dojo_challenge.module.name,
                 "challenge": dojo_challenge.name,
                 "description": dojo_challenge.description,
-                "reference_id": dojo_challenge.reference_id,
+                "reference_id": dojo_challenge.dojo.reference_id,
             }
         }
         return {"success": True, "activity": activity}

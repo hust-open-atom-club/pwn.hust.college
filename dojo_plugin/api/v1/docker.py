@@ -292,6 +292,86 @@ class RunDocker(Resource):
                 pass
         return {"success": True}
 
+    @authed_only
+    def delete(self):
+        """Stop the current user's challenge container.
+
+        The container is removed, but the persistent home directory stays
+        mounted, so files survive into the next challenge. Stopping is
+        idempotent: with no running container the call still succeeds.
+        """
+        user = get_current_user()
+
+        # Same lock as the start path: a stop must not interrupt a start
+        # that is still initializing the container.
+        redis_client = redis.from_url(os.environ["REDIS_URL"])
+        lock = redis_client.lock(
+            f"user.{user.id}.docker.lock",
+            timeout=CHALLENGE_START_LOCK_TIMEOUT,
+            thread_local=False,
+        )
+        try:
+            acquired = lock.acquire(blocking=False)
+        except redis.exceptions.RedisError as e:
+            # fail closed: without a reachable redis a stop cannot exclude
+            # a concurrent start
+            print(f"ERROR: docker lock unreachable for {user.id}: {e}", file=sys.stderr, flush=True)
+            return {"success": False, "error": "Docker failed"}
+        if not acquired:
+            return {"success": False, "error": f"Challenge is already starting; try again in {CHALLENGE_START_LOCK_TIMEOUT} seconds"}
+
+        # Renew the lock while the docker calls run: a slow or stalled daemon
+        # must not let the lock expire and admit a concurrent start that this
+        # call would then remove. Same pattern as the start path.
+        stop_renewal = threading.Event()
+
+        def renew_lock():
+            while not stop_renewal.wait(CHALLENGE_START_LOCK_TIMEOUT // 3):
+                try:
+                    lock.extend(CHALLENGE_START_LOCK_TIMEOUT, replace_ttl=True)
+                except redis.exceptions.LockNotOwnedError:
+                    print(f"ERROR: lost challenge stop lock for {user.id}", file=sys.stderr, flush=True)
+                    return
+                except redis.exceptions.RedisError:
+                    # transient connection/timeout errors: retry on the next tick
+                    pass
+
+        renewal = threading.Thread(target=renew_lock, daemon=True)
+        renewal.start()
+        try:
+            try:
+                container = docker.from_env().containers.get(f"user_{user.id}")
+            except docker.errors.NotFound:
+                container = None
+            if container is not None:
+                try:
+                    container.remove(force=True)
+                except docker.errors.NotFound:
+                    # the container was auto-removed (idle timeout) in between;
+                    # the requested state is already reached
+                    pass
+                else:
+                    try:
+                        container.wait(condition="removed")
+                    except docker.errors.NotFound:
+                        pass
+        except (docker.errors.APIError, docker.errors.DockerException) as e:
+            # DockerException covers a daemon that is unreachable or a
+            # transport failure while the client is built; report it like the
+            # start path instead of returning a bare HTTP 500
+            print(f"ERROR: failed to stop challenge container for {user.id}: {e}", file=sys.stderr, flush=True)
+            return {"success": False, "error": "Docker failed"}
+        finally:
+            stop_renewal.set()
+            renewal.join(timeout=CHALLENGE_START_LOCK_TIMEOUT)
+            # CTFd 3.6.0 pins redis-py 4.5.5, which has no raise_on_release_error;
+            # release manually so an expired lock cannot discard the result
+            try:
+                lock.release()
+            except redis.exceptions.LockNotOwnedError:
+                pass
+        return {"success": True}
+
 
     @authed_only
     def get(self):

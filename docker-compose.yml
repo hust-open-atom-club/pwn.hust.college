@@ -256,6 +256,9 @@ services:
     image: grafana/grafana:latest
     restart: always
     environment:
+      # Grafana stores the admin password in its database on first start, so an
+      # existing grafana_data volume keeps the old one. Reset it once with
+      #   docker exec grafana grafana cli admin reset-admin-password <password>
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_SERVER_ROOT_URL=http://localhost/monitoring/

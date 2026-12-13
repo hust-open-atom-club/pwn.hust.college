@@ -290,6 +290,10 @@ class RunDocker(Resource):
                 lock.release()
             except redis.exceptions.LockNotOwnedError:
                 pass
+            except redis.exceptions.RedisError as e:
+                # redis-py 4.5.5 has no raise_on_release_error: a transport
+                # failure while dropping the lock must not discard a finished start
+                print(f"ERROR: failed to release challenge start lock for {user.id}: {e}", file=sys.stderr, flush=True)
         return {"success": True}
 
     @authed_only
@@ -370,6 +374,10 @@ class RunDocker(Resource):
                 lock.release()
             except redis.exceptions.LockNotOwnedError:
                 pass
+            except redis.exceptions.RedisError as e:
+                # the container is already gone: keep the success response and
+                # let the lock TTL clean the key up
+                print(f"ERROR: failed to release challenge stop lock for {user.id}: {e}", file=sys.stderr, flush=True)
         return {"success": True}
 
 

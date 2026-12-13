@@ -24,6 +24,7 @@ Content-Type: application/json
 | 题目列表 | `GET /pwncollege_api/v1/dojo/<道馆>/<模块>/challenges` | 返回 `{"success": true, "challenges": [...]}`,注意列表在顶层 `challenges` 键下;每题含字符串 `id`(开题用)和数字 `challenge_id`(提交用)及题面 |
 | 启动题目 | `POST /pwncollege_api/v1/docker` | 请求体 `{"dojo": "...", "module": "...", "challenge": "..."}`,参数用字符串 `id` |
 | 查询当前题目 | `GET /pwncollege_api/v1/docker` | 返回当前运行中的道馆/模块/题目 |
+| 停止题目 | `DELETE /pwncollege_api/v1/docker` | 停止并删除当前用户的题目容器;无运行中容器时同样返回成功(幂等) |
 | 上传 SSH 公钥 | `POST /pwncollege_api/v1/ssh_key` | 请求体 `{"ssh_key": "<公钥>"}` |
 | 删除 SSH 公钥 | `DELETE /pwncollege_api/v1/ssh_key` | 请求体 `{"ssh_key": "<存储值>"}`,存储值不含注释(见下文"公钥管理") |
 | 提交 flag | `POST /api/v1/challenges/attempt` | 请求体 `{"challenge_id": <数字>, "submission": "<flag>"}` |
@@ -53,6 +54,10 @@ cat /challenge/DESCRIPTION.md
 curl -X POST -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
      -d '{"challenge_id":73,"submission":"pwn.college{...}"}' \
      https://pwn.cse.hust.edu.cn/api/v1/challenges/attempt
+
+# 6. (可选)停止题目容器,立即释放资源;不影响 /home/hacker 下的文件
+curl -X DELETE -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
+     https://pwn.cse.hust.edu.cn/pwncollege_api/v1/docker
 ```
 
 提交成功时返回 `data.status` 为 `correct`;返回 `already_solved` 表示该题此前已完成,同样视为成功。
@@ -63,7 +68,8 @@ curl -X POST -H "Authorization: Token $TOKEN" -H "Content-Type: application/json
 
 - 每个用户同一时间只有一个题目容器,启动新题目会自动销毁旧容器;`/home/hacker` 目录在题目之间持久保留。
 - 启动接口约一秒内返回成功,但容器初始化需要约 20 秒,之后 SSH 才能连接。连接失败时稍等重试即可。
-- 容器闲置约 6 小时后自动销毁。
+- 容器闲置约 6 小时后自动销毁,也可以随时用 `DELETE /pwncollege_api/v1/docker` 主动停止。停止只删除容器,`/home/hacker` 下的文件保留,下次启动同一题时仍在。
+- 停止接口与启动接口共用同一把用户级锁:题目正在启动时调用停止会返回 `{"success": false, "error": "..."}`,稍后重试即可。
 
 ### SSH 连接
 

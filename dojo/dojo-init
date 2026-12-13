@@ -53,6 +53,20 @@ define KOOK_CHANNEL_ID_AWARD
 define KOOK_CHANNEL_ID_WELCOME
 define KOOK_CHANNEL_ID_NOTIFICATION
 
+# The Discord integration reads these from data/config.env, but dojo-init
+# rebuilds that file from the define list above: any key that is not defined
+# here is dropped when dojo-init runs again.
+define DISCORD_CLIENT_ID
+define DISCORD_CLIENT_SECRET
+define DISCORD_BOT_TOKEN
+define DISCORD_GUILD_ID
+define DISCORD_CHANNEL_ID_AWARD
+define DISCORD_CHANNEL_ID_WELCOME
+define DISCORD_CHANNEL_ID_NOTIFICATION
+
+# Admin password for Grafana when the monitoring profile is enabled
+define GRAFANA_ADMIN_PASSWORD $(openssl rand -hex 16)
+
 # The same value feeds MariaDB and the CTFd DATABASE_URL; restrict it to
 # RFC 3986 unreserved characters so the URL never needs percent-encoding
 for credential in MYSQL_PASSWORD MYSQL_ROOT_PASSWORD; do

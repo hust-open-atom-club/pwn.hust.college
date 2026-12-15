@@ -1,5 +1,6 @@
 import hmac
 
+from docker.errors import APIError, NotFound
 from flask import request, Blueprint, render_template, redirect, url_for, abort
 from CTFd.models import Users
 from CTFd.utils.user import get_current_user, is_admin
@@ -26,6 +27,24 @@ def container_password(container, *args):
     return hmac.HMAC(key, message, "sha256").hexdigest()
 
 
+def start_workspace_service(service, user):
+    try:
+        exec_run(
+            "{ test -d /tmp/.dojo || mkdir -p /tmp/.dojo; } && "
+            f"/opt/pwn.college/services.d/{service} "
+            f"2>&1 > /tmp/.dojo/service-{service}.log",
+            user="hacker", pwncollege_uid=user.id, shell=True,
+            assert_success=True
+        )
+    except NotFound:
+        abort(404)
+    except APIError as error:
+        # A workspace can stop between the container lookup and exec.
+        if error.status_code == 409 and "is not running" in str(error.explanation):
+            abort(404)
+        raise
+
+
 @workspace.route("/workspace/desktop")
 @authed_only
 def view_desktop():
@@ -40,11 +59,7 @@ def view_desktop():
     if not container:
         return render_template("iframe.html", active=False)
 
-    exec_run(
-        "/opt/pwn.college/services.d/desktop 2>&1 > /tmp/.dojo/service-desktop.log",
-        user="hacker", pwncollege_uid=user.id, shell=True,
-        assert_success=True
-    )
+    start_workspace_service("desktop", user)
 
     interact_password = container_password(container, "desktop", "interact")
     view_password = container_password(container, "desktop", "view")
@@ -108,11 +123,7 @@ def forward_workspace(service, service_path=""):
             abort(404)
 
         if service in ondemand_services:
-            exec_run(
-                f"/opt/pwn.college/services.d/{service} 2>&1 > /tmp/.dojo/service-{service}.log",
-                user="hacker", pwncollege_uid=user.id, shell=True,
-                assert_success=True
-            )
+            start_workspace_service(service, user)
 
     elif service.count("~") == 1:
         port, user_id = service.split("~", 1)

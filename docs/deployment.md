@@ -28,6 +28,15 @@ docker exec dojo dojo logs
 一旦设置完成，你应该就可以访问 dojo 了，使用用户名 `admin` 和密码 `admin` 登录。
 你 **必须** 在管理员后台修改这些默认的管理员凭据。
 
+## SSH 公钥登录与数据库网络
+
+`sshd` 使用 Compose 的 `default` 网络，通过服务名 `db` 查询已登记的公钥。
+数据库需同时加入 `default` 和 `user_network`。只保留后者会导致重建数据库容器后 SSH 公钥登录失败。
+此调整保留数据库端口的本机回环绑定，无需向外部开放数据库端口。
+
+更新前可在管理容器内运行 `dojo compose config --quiet` 校验配置。
+如需重建数据库容器，请先备份并安排维护窗口。更新后确认数据库健康，再用已登记的公钥验证登录。
+
 ## 生产环境设置 (Production Setup)
 
 通过向 `docker run` 命令添加 `-e KEY=value` 参数可以自定义设置过程。

@@ -74,7 +74,8 @@ def test_start_challenge(example_dojo, admin_session):
     start_challenge(example_dojo, "world", "earth", session=admin_session)
 
 @pytest.mark.dependency(depends=["test_create_dojo"])
-def test_current_challenge_disambiguates_duplicate_slugs(example_dojo, admin_session):
+def test_current_challenge_disambiguates_duplicate_slugs(example_dojo, admin_session, random_user):
+    _, session = random_user
     dojo = create_dojo_yml(f"""
 id: duplicate-slug-{''.join(random.choices(string.ascii_lowercase, k=8))}
 type: public
@@ -95,9 +96,10 @@ modules:
           challenge: mars
 """, session=admin_session)
 
+    # Keep the shared admin workspace intact for the subsequent workspace tests.
     for module in ("module-a", "module-b"):
-        start_challenge(dojo, module, "same-challenge", session=admin_session)
-        response = admin_session.get(f"{PROTO}://{HOST}/pwncollege_api/v1/docker")
+        start_challenge(dojo, module, "same-challenge", session=session)
+        response = session.get(f"{PROTO}://{HOST}/pwncollege_api/v1/docker")
         assert response.status_code == 200
         assert response.json() == {
             "success": True,

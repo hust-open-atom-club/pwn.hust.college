@@ -17,7 +17,7 @@ from ...utils.awards import update_awards
 from flask import request
 from flask_restx import Namespace, Resource
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.sql import and_
+from sqlalchemy.sql import and_, or_
 from CTFd.models import db, Solves, Challenges
 from CTFd.cache import cache
 from CTFd.utils.decorators import authed_only, admins_only
@@ -26,7 +26,10 @@ from CTFd.utils.modes import get_model
 from CTFd.utils.security.sanitize import sanitize_html
 from CTFd.models import db, Users, Challenges, Solves
 
-from ...models import Dojos, DojoMembers, DojoAdmins, DojoUsers, Emojis
+from ...models import (
+    Dojos, DojoMembers, DojoAdmins, DojoUsers, Emojis,
+    DojoModules, DojoChallenges, DojoResources,
+)
 from ...utils.dojo import dojo_accessible, dojo_clone, dojo_from_dir, dojo_from_spec, dojo_route, dojo_admins_only
 
 
@@ -189,12 +192,24 @@ class CreateDojo(Resource):
 class GetDojoModules(Resource):
     @dojo_route
     def get(self, dojo):
+        query = DojoModules.query.filter_by(dojo=dojo)
+        if not dojo.is_admin():
+            unlocked, _ = dojo.check_prerequisites(get_current_user())
+            if not unlocked:
+                return {"success": True, "modules": []}
+
+            # Module schedules are stored on their challenges and resources.
+            query = query.filter(or_(
+                DojoModules.challenges.any(DojoChallenges.visible()),
+                DojoModules.resources.any(DojoResources.visible),
+            ))
+
         modules = [
             dict(id=module.id,
                  module_index=module.module_index,
                  name=module.name,
                  description=module.description)
-            for module in dojo.modules if module.visible()
+            for module in query.order_by(DojoModules.module_index)
         ]
         return {"success": True, "modules": modules}
 

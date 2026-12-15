@@ -84,8 +84,8 @@ curl -X DELETE -H "Authorization: Token $TOKEN" -H "Content-Type: application/js
 
 ### 道馆与题目发现
 
-- `GET /pwncollege_api/v1/dojo/<道馆>/modules` 接口当前返回 500,模块列表请从道馆页面(如 `https://pwn.cse.hust.edu.cn/welcome/`)的链接中获取;全部道馆可从 `https://pwn.cse.hust.edu.cn/dojos` 页面发现。
-- 部分道馆有前置道馆要求,其页面不显示模块链接并会提示前置道馆,需先完成前置道馆。
+- 在[道馆列表](https://pwn.cse.hust.edu.cn/dojos)选择道馆后，可用 `GET /pwncollege_api/v1/dojo/<道馆>/modules` 按顺序获取模块。响应包含 `success` 和 `modules`，每个模块包含 `id`、`module_index`、`name` 和 `description`。
+- 普通用户只能看到至少有一道可见题目或一份可见资料的模块。尚未完成前置道馆时，接口返回空列表，可在道馆页面查看前置要求。道馆管理员和平台管理员可查看全部模块。
 - 过滤已完成题目时,请以 `solves` 接口返回的数字 `challenge_id` 为准并实时查询:题目可能随模块调整而重新组织,历史清单会过期。
 
 ### flag 格式

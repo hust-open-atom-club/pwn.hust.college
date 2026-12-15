@@ -5,12 +5,13 @@ import re
 
 from flask import Blueprint, Response, render_template, abort, url_for
 from sqlalchemy.sql import and_, or_
-from CTFd.utils.user import get_current_user
+from CTFd.utils.user import get_current_user, is_admin
 from CTFd.utils.decorators import authed_only
 from CTFd.models import db, Users, Challenges, Solves
 from CTFd.cache import cache
 
 from ..models import Dojos, DojoModules, DojoChallenges
+from ..identity import page_labels, public_label
 from ..config import DATA_DIR
 from ..utils.scores import dojo_scores, module_scores
 from ..utils.awards import get_belts, get_viewable_emojis
@@ -39,7 +40,7 @@ def view_hacker(user, bypass_hidden=False):
                 }
     return render_template(
         "hacker.html",
-        dojos=dojos, user=user,
+        dojos=dojos, user=user, display_name=page_labels([user])[user.id],
         dojo_scores=dojo_scores(), module_scores=module_scores(),
         belts=get_belts(), badges=get_viewable_emojis(user),
         user_solves=user_solves
@@ -55,7 +56,7 @@ def view_other(user_id):
 @users.route("/hacker/<user_name>")
 def view_other_name(user_name):
     user = Users.query.filter_by(name=user_name).first()
-    if user is None or user.hidden:
+    if user is None or user.hidden or (not is_admin() and public_label(user) != user.name):
         abort(404)
     return view_hacker(user)
 

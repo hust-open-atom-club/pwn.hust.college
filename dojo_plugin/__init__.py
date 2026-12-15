@@ -23,6 +23,7 @@ from CTFd.plugins.challenges import CHALLENGE_CLASSES, BaseChallenge
 from CTFd.plugins.flags import FLAG_CLASSES, BaseFlag, FlagException
 
 from .models import Dojos, DojoChallenges, Belts, Emojis, UserProfiles
+from .identity import contains_student_id, profiles_for, protect_account_responses
 from .config import DOJO_HOST, bootstrap
 from .utils import unserialize_user_flag, render_markdown
 from .utils.awards import update_awards
@@ -170,6 +171,14 @@ def protect_student_id_and_validate_name():
         data.pop("original_stu_id", None)
         data.pop("is_sso", None)
 
+        # Masked settings fields are intentionally blank until edited.
+        blank = [field for field in ("name", "email") if data.get(field) == ""]
+        if blank:
+            profile = profiles_for([user.id]).get(user.id)
+            for field in blank:
+                if profile is None or contains_student_id(getattr(user, field), profile):
+                    data.pop(field)
+
         # validate name format only when it actually changes
         name = data.get("name")
         if name is not None and name != user.name:
@@ -219,6 +228,7 @@ def load(app):
     # 添加请求监控中间件
     app.before_request(before_request)
     app.after_request(after_request)
+    app.after_request(protect_account_responses)
     
     # 添加 Prometheus 指标端点
     app.wsgi_app = DispatcherMiddleware(app.wsgi_app, {

@@ -99,7 +99,7 @@
     <b style="font-family: 'Courier New', Courier, monospace">管理员</b>
     <ul>
         {% for admin in dojo.admins %}
-            <li>{{ admin.user.name }}</li>
+            <li>{{ labels[admin.user.id] }}</li>
         {% endfor %}
     </ul>
     <b style="font-family: 'Courier New', Courier, monospace">成员</b>
@@ -107,7 +107,7 @@
       <div class="form-group">
         {% for member in dojo.members %}
         <input type="radio" id="{{ member.user.id }}" name="user_id" value="{{ member.user.id }}">
-        <label for="{{ member.user.id }}"><a href="{{ url_for('pwncollege_users.view_other', user_id=member.user.id) }}"><span id="name-for-{{member.user.id}}">{{ member.user.name }}</span></a></label>
+        <label for="{{ member.user.id }}"><a href="{{ url_for('pwncollege_users.view_other', user_id=member.user.id) }}"><span id="name-for-{{member.user.id}}">{{ labels[member.user.id] }}</span></a></label>
         <br>
         {% endfor %}
         <input class="btn btn-mini btn-primary" id="_submit" name="_submit" type="submit" value="晋升为管理员">

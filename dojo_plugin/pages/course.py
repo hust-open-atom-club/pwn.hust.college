@@ -11,6 +11,7 @@ from CTFd.utils.decorators import authed_only, admins_only, ratelimit
 
 from ..models import DojoChallenges, DojoUsers, DojoStudents, DojoModules, DojoStudents
 from ..utils import module_visible, module_challenges_visible, is_dojo_admin
+from ..identity import public_label
 from ..utils.dojo import dojo_route
 
 
@@ -221,7 +222,7 @@ def view_course(dojo, resource=None):
         if not dojo.is_admin():
             abort(403)
         user = Users.query.filter_by(id=request.args.get("user")).first_or_404()
-        name = f"{user.name}'s"
+        name = f"{public_label(user)}'s"
     else:
         user = get_current_user()
         name = "Your"
@@ -396,6 +397,7 @@ def view_user_info(dojo, user_id):
                     identity_value=student.token if student else None)
 
     return render_template("dojo_admin_user.html",
+                           display_name=public_label(user),
                            dojo=dojo,
                            user=user,
                            **identity)

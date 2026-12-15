@@ -8,6 +8,7 @@ from CTFd.models import db
 from CTFd.utils.user import get_current_user
 from CTFd.utils.decorators import authed_only
 
+from ..identity import public_label
 from ..models import DiscordUsers
 from ..config import DISCORD_CLIENT_ID
 from ..utils.discord import (
@@ -79,7 +80,7 @@ def discord_redirect():
         DiscordChannels.WELCOME
     )
     send_user_message(
-        f"你的 Discord 账号已经和用户 {user.name} 绑定。",
+        f"你的 Discord 账号已经和用户 {public_label(user)} 绑定。",
         discord_id
     )
 

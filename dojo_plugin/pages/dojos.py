@@ -12,6 +12,7 @@ from CTFd.utils.decorators import authed_only, admins_only
 from CTFd.plugins import bypass_csrf_protection
 
 from ..models import DojoAdmins, DojoChallenges, DojoMembers, DojoModules, DojoUsers, Dojos
+from ..identity import page_labels
 from ..utils import user_dojos
 from ..utils.dojo import dojo_route, generate_ssh_keypair, dojo_update, dojo_admins_only
 
@@ -155,7 +156,8 @@ def delete_dojo(dojo):
 @dojo_route
 @dojo_admins_only
 def view_dojo_admin(dojo):
-    return render_template("dojo_admin.html", dojo=dojo, is_admin=is_admin)
+    labels = page_labels(entry.user for entry in [*dojo.admins, *dojo.members])
+    return render_template("dojo_admin.html", dojo=dojo, is_admin=is_admin, labels=labels)
 
 
 @dojos.route("/dojo/<dojo>/admin/activity")
@@ -188,7 +190,8 @@ def view_dojo_activity(dojo):
 
     solves = dojo.solves().order_by(Solves.date).all()
 
-    return render_template("dojo_activity.html", dojo=dojo, actives=actives, solves=solves)
+    labels = page_labels(active["user"] for active in actives)
+    return render_template("dojo_activity.html", dojo=dojo, actives=actives, solves=solves, labels=labels)
 
 
 @dojos.route("/dojo/<dojo>/admin/solves.csv")

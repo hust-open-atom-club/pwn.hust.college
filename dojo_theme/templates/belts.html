@@ -50,7 +50,6 @@
       {% set user = belt_data.users[user_id] %}
       <li>
         <a href="{{ url_for("pwncollege_users.view_other", user_id=user_id) }}"><raw>{{ user.handle }}</raw></a>
-        {% if user.name %}({{ user.name }}){% endif %}
         {% if user.emoji %}{{ user.emoji }}{% endif %}
         {% if user.site %}
         <a href="{{ user.site }}" target="_blank" style="color: inherit;" rel="noopener">

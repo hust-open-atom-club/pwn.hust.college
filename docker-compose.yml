@@ -148,6 +148,8 @@ services:
       retries: 3
     networks:
       - user_network
+      # sshd resolves db on the Compose default network for SSH key lookup.
+      - default
     labels:
       - "prometheus.io/scrape=true"
       - "prometheus.io/port=9104"

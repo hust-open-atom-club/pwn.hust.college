@@ -82,6 +82,11 @@ def test_stop_challenge_removes_container_and_is_idempotent(example_dojo, random
     assert stopped.json()["success"], stopped.json()
 
     assert docker_ps_q(f"name=user_{user_id}") == [], "the container should be removed"
+    # A stale tab can keep forwarding requests after a successful stop.
+    for path in ("vscode/", "vscode/update/check", "desktop/"):
+        response = session.get(f"{PROTO}://{HOST}/workspace/{path}", allow_redirects=False)
+        assert response.status_code == 404, (path, response.status_code)
+
     active = session.get(f"{PROTO}://{HOST}/pwncollege_api/v1/docker").json()
     assert not active["success"], active
 

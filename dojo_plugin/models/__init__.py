@@ -228,8 +228,11 @@ class Dojos(db.Model):
         dojo_id = self.id
         prerequisite_ids = DOJO_PREREQUISITES.get(dojo_id, [])
         for prerequisite_id in prerequisite_ids:
-            prerequisite_dojo = Dojos.from_id(prerequisite_id).first()  
-            if not prerequisite_dojo.completed(user):  
+            # completed(None) would count solves across all users.
+            if user is None:
+                return (False, prerequisite_ids)
+            prerequisite_dojo = Dojos.from_id(prerequisite_id).first()
+            if prerequisite_dojo is None or not prerequisite_dojo.completed(user):
                 return (False, prerequisite_ids)
         return (True, None)
 class DojoUsers(db.Model):

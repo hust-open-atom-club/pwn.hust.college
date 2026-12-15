@@ -11,6 +11,7 @@ from itsdangerous.url_safe import URLSafeTimedSerializer
 from sqlalchemy.exc import IntegrityError
 
 from ..config import KOOK_APP_ID, KOOK_CLIENT_ID
+from ..identity import public_label
 from ..models import KookUsers
 from ..utils.kook import KookChannels, get_kook_user_from_auth_code, get_kook_user, send_group_message, send_user_message
 
@@ -79,7 +80,7 @@ def kook_redirect():
         return {"success": False, "error": "kook user already in use"}, 400
 
     send_group_message("(met){}(met) 欢迎加入到 pwn.hust.college 的大家庭！".format(kook_id), KookChannels.WELCOME)
-    send_user_message("你的账号已经和用户 {} 绑定。".format(get_current_user().name), kook_id)
+    send_user_message("你的账号已经和用户 {} 绑定。".format(public_label(get_current_user())), kook_id)
     return redirect("/settings#kook")
 
 @kook.route("/kook/disconnect")

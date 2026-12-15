@@ -6,6 +6,7 @@ from flask import url_for
 
 from .kook import KookChannels, get_kook_user, send_group_message
 from .discord import DiscordChannels, send_channel_message
+from ..identity import profiles_for, public_label, public_name
 from ..models import Dojos, Belts, Emojis, DojoChallenges, DiscordUsers
 
 
@@ -62,11 +63,12 @@ def get_belts():
     ).all()
     belts.sort(key=lambda belt: (-BELT_ORDER.index(belt.color), belt.date))
 
+    profiles = profiles_for(belt.user_id for belt in belts)
     for belt in belts:
         result["dates"][belt.color][belt.user_id] = str(belt.date)
         if belt.user_id not in result["users"]:
             result["users"][belt.user_id] = dict(
-                handle=belt.handle,
+                handle=public_name(belt.user_id, belt.handle, profiles.get(belt.user_id)),
                 site=belt.site,
                 color=belt.color,
                 date=str(belt.date)
@@ -122,14 +124,14 @@ def update_awards(user, challenge):
         kook_user = get_kook_user(user.id)
         if kook_user:
             user_mention = f"(met){kook_user.id}(met)"
-            message = f"{user_mention} 恭喜 {user.name} 完成 《{award}》 ！:tada:"
+            message = f"{user_mention} 恭喜 {public_label(user)} 完成 《{award}》 ！:tada:"
             send_group_message(message, KookChannels.AWARD)
 
         # Discord notification
         discord_user = DiscordUsers.query.filter_by(user_id=user.id).first()
         if discord_user:
             discord_mention = f"<@{discord_user.discord_id}>"
-            message = f"{discord_mention} 恭喜 {user.name} 完成 《{award}》 ！:tada:"
+            message = f"{discord_mention} 恭喜 {public_label(user)} 完成 《{award}》 ！:tada:"
             send_channel_message(message, DiscordChannels.AWARD)
 
     # Emoji Sync Logic

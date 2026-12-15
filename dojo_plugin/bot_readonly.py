@@ -10,7 +10,7 @@ from flask import Blueprint, abort, request
 from .models import Dojos
 from .models.config import DOJO_PREREQUISITES
 from .qq_notify import QQGroup
-from .api.v1.scoreboard import get_scoreboard_for
+from .api.v1.scoreboard import get_public_scoreboard_for
 
 
 bot_readonly = Blueprint("pwncollege_bot_readonly", __name__, url_prefix="/pwncollege_api/v1/bot")
@@ -97,7 +97,7 @@ def _rankings(model):
         abort(400)
     if duration not in (0, 7, 30) or not (1 <= page <= 20):
         abort(400)
-    rows = get_scoreboard_for(model, duration)
+    rows = get_public_scoreboard_for(model, duration)
     start = (page - 1) * 10
     # The existing scoreboard query filters hidden users and handles visibility.
     return {

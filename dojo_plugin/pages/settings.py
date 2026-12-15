@@ -3,8 +3,9 @@ from CTFd.models import UserTokens
 from CTFd.utils import get_config
 from CTFd.utils.helpers import get_infos, markup
 from CTFd.utils.decorators import authed_only
-from CTFd.utils.user import get_current_user
+from CTFd.utils.user import get_current_user, is_admin
 
+from ..identity import contains_student_id, profiles_for
 from ..models import SSHKeys, DiscordUsers
 from ..utils.kook import get_kook_user
 from ..qq_notify import user_qq_groups
@@ -40,9 +41,14 @@ def settings_override():
             )
         )
 
+    profile = profiles_for([user.id]).get(user.id)
+    mask_name = not is_admin() and (profile is None or contains_student_id(user.name, profile))
+    mask_email = not is_admin() and (profile is None or contains_student_id(user.email, profile))
     return render_template(
         "settings.html",
         user=user,
+        mask_name=mask_name,
+        mask_email=mask_email,
         tokens=tokens,
         ssh_keys=[key.value for key in ssh_keys],
         prevent_name_change=prevent_name_change,

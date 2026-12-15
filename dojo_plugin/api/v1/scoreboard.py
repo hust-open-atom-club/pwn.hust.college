@@ -16,7 +16,8 @@ from CTFd.utils.modes import get_model, generate_account_url
 from sqlalchemy import event
 from sqlalchemy.orm.session import Session
 
-from ...models import Dojos, DojoChallenges, DojoUsers, DojoMembers, DojoAdmins, DojoStudents, DojoModules, DojoChallengeVisibilities, Belts, Emojis
+from ...models import Dojos, DojoChallenges, DojoUsers, DojoMembers, DojoAdmins, DojoStudents, DojoModules, DojoChallengeVisibilities, Belts, Emojis, UserProfiles
+from ...identity import profiles_for, public_name
 from ...utils import dojo_standings, user_dojos, first_bloods, daily_solve_counts
 from ...utils.dojo import dojo_route, dojo_accessible
 from ...utils.awards import get_belts, belt_asset, get_viewable_emojis
@@ -34,7 +35,7 @@ def email_symbol_asset(email):
     return url_for("views.themes", path=f"img/dojo/{group}")
 
 @cache.memoize(timeout=SCOREBOARD_CACHE_TIMEOUT_SECONDS)
-def get_scoreboard_for(model, duration):
+def get_public_scoreboard_for(model, duration):
     duration_filter = (
         Solves.date >= datetime.datetime.utcnow() - datetime.timedelta(days=duration)
         if duration else True
@@ -54,11 +55,17 @@ def get_scoreboard_for(model, duration):
     )
 
     row_results = query.all()
-    results = [{key: getattr(item, key) for key in item.keys()} for item in row_results]
-    return results
+    # Cache only public labels. The bot and the web UI share this cache.
+    profiles = profiles_for(item.user_id for item in row_results)
+    return [
+        dict(rank=item.rank, solves=item.solves, user_id=item.user_id,
+             name=public_name(item.user_id, item.name, profiles.get(item.user_id)),
+             symbol=email_symbol_asset(item.email))
+        for item in row_results
+    ]
 
 def invalidate_scoreboard_cache():
-    cache.delete_memoized(get_scoreboard_for)
+    cache.delete_memoized(get_public_scoreboard_for)
 
 # handle cache invalidation for new solves, dojo creation, dojo challenge creation
 @event.listens_for(Dojos, 'after_insert', propagate=True)
@@ -72,6 +79,7 @@ def invalidate_scoreboard_cache():
 def hook_object_creation(mapper, connection, target):
     invalidate_scoreboard_cache()
 
+@event.listens_for(UserProfiles, 'after_update', propagate=True)
 @event.listens_for(Users, 'after_update', propagate=True)
 @event.listens_for(Dojos, 'after_update', propagate=True)
 @event.listens_for(DojoUsers, 'after_update', propagate=True)
@@ -92,7 +100,7 @@ def hook_object_update(mapper, connection, target):
 
 def get_scoreboard_page(model, duration=None, page=1, per_page=20):
     belt_data = get_belts()
-    results = get_scoreboard_for(model, duration)
+    results = get_public_scoreboard_for(model, duration)
 
     start_idx = (page - 1) * per_page
     end_idx = start_idx + per_page
@@ -105,7 +113,6 @@ def get_scoreboard_page(model, duration=None, page=1, per_page=20):
             return
         result = {key: item[key] for key in item.keys()}
         result["url"] = url_for("pwncollege_users.view_other", user_id=result["user_id"])
-        result["symbol"] = email_symbol_asset(result.pop("email"))
         result["belt"] = belt_asset(belt_data["users"].get(result["user_id"], {"color":None})["color"])
         result["badges"] = emojis.get(result["user_id"], [])
         return result

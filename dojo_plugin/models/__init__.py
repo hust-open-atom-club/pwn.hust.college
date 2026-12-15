@@ -741,4 +741,4 @@ class UserProfiles(db.Model):
 
     user = db.relationship("Users")
 
-    __repr__ = columns_repr(["user", "original_stu_id"])
+    __repr__ = columns_repr(["user_id"])

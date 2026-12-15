@@ -32,11 +32,19 @@
             class="form-horizontal">
             <div class="form-group">
               <b>{{ form.name.label }}</b>
+              {% if mask_name %}
+              {{ form.name(class="form-control", value="", required=false, placeholder="Hacker-" ~ user.id ~ "（留空保持不变）") }}
+              {% else %}
               {{ form.name(class="form-control", value=user.name) }}
+              {% endif %}
             </div>
             <div class="form-group">
               <b>{{ form.email.label }}</b>
+              {% if mask_email %}
+              {{ form.email(class="form-control", value="", required=false, placeholder="已隐藏（留空保持不变）") }}
+              {% else %}
               {{ form.email(class="form-control", value=user.email) }}
+              {% endif %}
             </div>
 
             <hr>

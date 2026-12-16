@@ -9,6 +9,7 @@ from CTFd.utils import user as current_user
 from CTFd.utils.helpers import error_for, get_errors, markup
 from CTFd.utils.logging import log
 from CTFd.plugins.dojo_plugin.models import UserProfiles
+from ...account_security import legacy_sso_to_oauth_id
 
 
 from xml.etree import ElementTree
@@ -137,7 +138,10 @@ class CASBackend(object):
         ).first()
         if existing:
             if existing.oauth_id is not None and existing.oauth_id != oauth_id:
-                return None
+                # Old code parsed plain-digit ids as int(student_id[1:]); let
+                # CAS repair such a row instead of locking the student out.
+                if existing.oauth_id != legacy_sso_to_oauth_id(username):
+                    return None
             existing.oauth_id = oauth_id
             # A locally set password must not keep working after binding to CAS.
             existing.password = secrets.token_urlsafe(32)

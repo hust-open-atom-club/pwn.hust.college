@@ -6,6 +6,19 @@ ctfd container after deploying:
 
     docker exec ctfd python /opt/CTFd/CTFd/plugins/dojo_plugin/scripts/null_empty_sso_passwords.py
 """
+import os
+import sys
+
+# The container's default `python` does not use CTFd's virtualenv (setuptools/
+# distutils are only available there), so re-exec with the venv interpreter.
+VENV_PYTHON = "/opt/venv/bin/python"
+if os.path.exists(VENV_PYTHON) and sys.prefix != "/opt/venv":
+    os.execv(VENV_PYTHON, [VENV_PYTHON] + sys.argv)
+
+CTFD_ROOT = "/opt/CTFd"
+if os.path.isdir(CTFD_ROOT) and CTFD_ROOT not in sys.path:
+    sys.path.insert(0, CTFD_ROOT)
+
 from CTFd import create_app
 from CTFd.models import Users, db
 from CTFd.utils.crypto import verify_password

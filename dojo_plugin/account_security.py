@@ -17,3 +17,9 @@ def is_sso_email(email):
 def looks_like_student_id(name):
     """True for names that look like a HUST student ID (e.g. U202412345)."""
     return isinstance(name, str) and bool(STUDENT_ID_PATTERN.fullmatch(name.strip()))
+
+
+def legacy_sso_to_oauth_id(student_id):
+    """Old parser: int(student_id[1:]). Only for repairing legacy rows."""
+    digits = (student_id or "").strip()[1:]
+    return int(digits) if digits.isdigit() else None

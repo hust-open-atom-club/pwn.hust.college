@@ -76,6 +76,13 @@ def test_looks_like_student_id(name, expected):
     assert _load_account_security().looks_like_student_id(name) is expected
 
 
+def test_legacy_sso_to_oauth_id():
+    mod = _load_account_security()
+    assert mod.legacy_sso_to_oauth_id("U202412345") == 202412345
+    assert mod.legacy_sso_to_oauth_id("202412345") == 2412345
+    assert mod.legacy_sso_to_oauth_id("bad") is None
+
+
 def test_register_rejects_reserved_identifiers():
     suffix = "".join(random.choices(string.ascii_lowercase, k=8))
     name = f"rx_{suffix}"

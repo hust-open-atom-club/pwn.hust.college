@@ -112,7 +112,9 @@ def bootstrap():
     set_config("challenge_visibility", "public")
     set_config("registration_visibility", "public")
     set_config("score_visibility", "public")
-    set_config("account_visibility", "public")
+    # Account endpoints return SSO identifiers (users.oauth_id / student IDs in
+    # profile data); expose them to platform administrators only.
+    set_config("account_visibility", "admins")
 
     set_config("ctf_theme", "dojo_theme")
 

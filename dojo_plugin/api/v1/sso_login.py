@@ -8,6 +8,7 @@ from CTFd.utils import user as current_user
 from CTFd.utils.helpers import error_for, get_errors, markup
 from CTFd.utils.logging import log
 from CTFd.plugins.dojo_plugin.models import UserProfiles
+from ...account_security import legacy_sso_to_oauth_id
 
 
 from xml.etree import ElementTree
@@ -61,7 +62,6 @@ def register_sso(studentID):
     errors = get_errors()
     name = studentID.strip()
     email_address = studentID.strip().lower()+"@hust.edu.cn"
-    password = ""
     bracket_id = None
     oauth_id = _sso_to_oauth_id(studentID)
     # website = request.form.get("website")
@@ -92,10 +92,11 @@ def register_sso(studentID):
         errors.append("That student id has already been used")
         return None
 
+    # SSO accounts authenticate through CAS only: omit the password so it stays
+    # NULL and CTFd rejects local password logins for this account.
     user = Users(
         name=name,
         email=email_address,
-        password=password,
         oauth_id=oauth_id,
         verified=True,
     )
@@ -135,10 +136,45 @@ class CASBackend(object):
             email=username.strip().lower() + "@hust.edu.cn"
         ).first()
         if existing:
+            if existing.oauth_id is not None and existing.oauth_id != oauth_id:
+                # Old code parsed plain-digit ids as int(student_id[1:]); let
+                # CAS repair such a row instead of locking the student out.
+                if existing.oauth_id != legacy_sso_to_oauth_id(username):
+                    return None
             existing.oauth_id = oauth_id
+            # A locally set password must not keep working after binding to CAS.
+            # Leave it NULL (like register_sso) so no undisclosed password
+            # blocks password/email confirmation in settings. Use a bulk update
+            # because assigning None through the ORM triggers Users.validate_password
+            # and hashes the string "None".
+            db.session.flush()
+            db.session.execute(
+                Users.__table__.update()
+                .where(Users.id == existing.id)
+                .values(password=None)
+            )
             profile = UserProfiles.query.filter_by(user_id=existing.id).first()
-            if profile:
+            student_id = username.strip()
+            if profile is None:
+                conflict = UserProfiles.query.filter_by(
+                    original_stu_id=student_id
+                ).first()
+                if conflict is None:
+                    db.session.add(
+                        UserProfiles(
+                            user_id=existing.id,
+                            original_stu_id=student_id,
+                            is_sso=True,
+                        )
+                    )
+            else:
                 profile.is_sso = True
+                conflict = UserProfiles.query.filter(
+                    UserProfiles.user_id != existing.id,
+                    UserProfiles.original_stu_id == student_id,
+                ).first()
+                if conflict is None:
+                    profile.original_stu_id = student_id
             db.session.commit()
             return existing
         # user will have an "unusable" password

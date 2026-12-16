@@ -40,6 +40,16 @@ def test_only_platform_admin_gets_student_id(identity, role):
     assert identity.public_label(user) == "Hacker-7"
 
 
+def test_prefixless_student_id_is_masked(identity):
+    profile = SimpleNamespace(user_id=7, original_stu_id="U123456789", is_sso=True)
+    assert identity.contains_student_id("123456789", profile)
+    assert identity.contains_student_id("u123456789", profile)
+    assert identity.public_name(7, "123456789", profile) == "Hacker-7"
+    assert identity.public_name(7, "Ada", profile) == "Ada"
+    numeric_profile = SimpleNamespace(user_id=8, original_stu_id="123456789", is_sso=True)
+    assert identity.contains_student_id("U123456789", numeric_profile)
+
+
 def test_admin_then_member_uses_separate_labels(identity):
     users = [SimpleNamespace(id=7, name="Ada"), SimpleNamespace(id=8, name="missing")]
     identity.is_admin = lambda: True

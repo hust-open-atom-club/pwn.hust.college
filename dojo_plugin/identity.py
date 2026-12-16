@@ -17,8 +17,16 @@ def profiles_for(ids):
 
 
 def contains_student_id(value, profile):
-    return bool(value and profile and profile.is_sso and profile.original_stu_id
-                and profile.original_stu_id.casefold() in value.casefold())
+    if not (value and profile and profile.is_sso and profile.original_stu_id):
+        return False
+    value = value.casefold()
+    student_id = profile.original_stu_id.casefold()
+    if student_id in value:
+        return True
+    # Legacy/admin-created accounts can still use the prefixless student id as
+    # their name after CAS binding normalizes the profile to the prefixed form.
+    numeric = re.fullmatch(r"[a-z]?(\d{8,})", student_id)
+    return bool(numeric and numeric.group(1) in value)
 
 
 def public_name(user_id, name, profile):

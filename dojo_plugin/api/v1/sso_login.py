@@ -2,7 +2,6 @@ from urllib.parse import urlencode, urljoin
 from urllib.request import urlopen, Request
 from urllib.error import URLError
 import re
-import secrets
 
 from CTFd.models import  Users, db
 from CTFd.utils import user as current_user
@@ -144,7 +143,16 @@ class CASBackend(object):
                     return None
             existing.oauth_id = oauth_id
             # A locally set password must not keep working after binding to CAS.
-            existing.password = secrets.token_urlsafe(32)
+            # Leave it NULL (like register_sso) so no undisclosed password
+            # blocks password/email confirmation in settings. Use a bulk update
+            # because assigning None through the ORM triggers Users.validate_password
+            # and hashes the string "None".
+            db.session.flush()
+            db.session.execute(
+                Users.__table__.update()
+                .where(Users.id == existing.id)
+                .values(password=None)
+            )
             profile = UserProfiles.query.filter_by(user_id=existing.id).first()
             student_id = username.strip()
             if profile is None:

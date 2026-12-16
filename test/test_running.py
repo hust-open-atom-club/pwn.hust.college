@@ -11,7 +11,7 @@ import pytest
 
 from utils import (
     TEST_DOJOS_LOCATION, PROTO, HOST, login, dojo_run, workspace_run, create_dojo_yml,
-    db_sql, db_sql_one, get_user_id, start_challenge,
+    db_sql, db_sql_one, get_user_id, make_dojo_official, start_challenge,
 )
 
 def get_flag(user):
@@ -72,6 +72,70 @@ def test_delete_dojo(admin_session):
 @pytest.mark.dependency(depends=["test_create_dojo"])
 def test_start_challenge(example_dojo, admin_session):
     start_challenge(example_dojo, "world", "earth", session=admin_session)
+
+@pytest.mark.dependency(depends=["test_create_dojo"])
+def test_current_challenge_disambiguates_duplicate_slugs(example_dojo, admin_session, random_user):
+    _, session = random_user
+    dojo = create_dojo_yml(f"""
+id: duplicate-slug-{''.join(random.choices(string.ascii_lowercase, k=8))}
+type: public
+modules:
+  - id: module-a
+    challenges:
+      - id: same-challenge
+        import:
+          dojo: {example_dojo}
+          module: world
+          challenge: earth
+  - id: module-b
+    challenges:
+      - id: same-challenge
+        import:
+          dojo: {example_dojo}
+          module: world
+          challenge: mars
+""", session=admin_session)
+
+    # Keep the shared admin workspace intact for the subsequent workspace tests.
+    for module in ("module-a", "module-b"):
+        start_challenge(dojo, module, "same-challenge", session=session)
+        response = session.get(f"{PROTO}://{HOST}/pwncollege_api/v1/docker")
+        assert response.status_code == 200
+        assert response.json() == {
+            "success": True,
+            "dojo": dojo,
+            "module": module,
+            "challenge": "same-challenge",
+        }
+
+
+
+@pytest.mark.dependency(depends=["test_create_dojo"])
+def test_current_challenge_handles_ambiguous_official_dojo_ids(example_dojo, admin_session, random_user):
+    _, session = random_user
+    dojo_id = f"ambiguous-{''.join(random.choices(string.ascii_lowercase, k=8))}"
+
+    # Official dojo references use only Dojos.id, so duplicate official IDs
+    # make the container labels ambiguous even though each dojo is unique internally.
+    for _ in range(2):
+        reference_id = create_dojo_yml(f"""
+id: {dojo_id}
+type: public
+modules:
+  - id: duplicate-module
+    challenges:
+      - id: duplicate-challenge
+        import:
+          dojo: {example_dojo}
+          module: world
+          challenge: earth
+""", session=admin_session)
+        make_dojo_official(reference_id, admin_session)
+
+    start_challenge(dojo_id, "duplicate-module", "duplicate-challenge", session=session)
+    response = session.get(f"{PROTO}://{HOST}/pwncollege_api/v1/docker")
+    assert response.status_code == 200
+    assert response.json() == {"success": False, "error": "No active challenge"}
 
 @pytest.mark.dependency(depends=["test_create_dojo"])
 def test_join_dojo(admin_session, example_dojo, guest_dojo_admin):

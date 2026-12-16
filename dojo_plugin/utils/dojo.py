@@ -6,13 +6,14 @@ import datetime
 import functools
 import contextlib
 import inspect
+import logging
 import pathlib
 
 import yaml
 import requests
 from schema import Schema, Optional, Regex, Or, Use, SchemaError
 from flask import abort, g
-from sqlalchemy.orm.exc import NoResultFound
+from sqlalchemy.orm.exc import MultipleResultsFound, NoResultFound
 from CTFd.models import db, Users, Challenges, Flags, Solves
 from CTFd.utils.user import get_current_user, is_admin
 
@@ -27,6 +28,8 @@ NAME_REGEX = Regex(r"^[\S ]{1,128}$")
 IMAGE_REGEX = Regex(r"^[\S]{1,256}$")
 INT_REGEX = int
 DATE = Use(datetime.datetime.fromisoformat)
+
+logger = logging.getLogger(__name__)
 
 ID_NAME_DESCRIPTION = {
     Optional("id"): ID_REGEX,
@@ -416,9 +419,25 @@ def get_current_dojo_challenge(user=None):
     if not container:
         return None
 
-    return (
-        DojoChallenges.query
-        .filter(DojoChallenges.id == container.labels.get("dojo.challenge_id"),
-                DojoChallenges.dojo == Dojos.from_id(container.labels.get("dojo.dojo_id")).first())
-        .first()
-    )
+    dojo_id = container.labels.get("dojo.dojo_id")
+    module_id = container.labels.get("dojo.module_id")
+    challenge_id = container.labels.get("dojo.challenge_id")
+
+    if not all((dojo_id, module_id, challenge_id)):
+        return None
+
+    try:
+        return DojoChallenges.from_id(
+            dojo_id,
+            module_id,
+            challenge_id,
+        ).one_or_none()
+    except MultipleResultsFound:
+        logger.warning(
+            "Multiple challenges matched container labels: "
+            "dojo=%s, module=%s, challenge=%s",
+            dojo_id,
+            module_id,
+            challenge_id,
+        )
+        return None

@@ -5,7 +5,7 @@ import datetime
 from email.message import EmailMessage
 from email.utils import formatdate
 from urllib.parse import urlparse, urlunparse
-from flask import Response, request, redirect
+from flask import Response, request, redirect, render_template
 from prometheus_client import make_wsgi_app
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
 from .prometheus_metrics import (
@@ -24,6 +24,7 @@ from CTFd.plugins.flags import FLAG_CLASSES, BaseFlag, FlagException
 
 from .models import Dojos, DojoChallenges, Belts, Emojis, UserProfiles
 from .identity import contains_student_id, profiles_for, protect_account_responses
+from .account_security import is_sso_email, looks_like_student_id
 from .config import DOJO_HOST, bootstrap
 from .utils import unserialize_user_flag, render_markdown
 from .utils.awards import update_awards
@@ -179,15 +180,54 @@ def protect_student_id_and_validate_name():
                 if profile is None or contains_student_id(getattr(user, field), profile):
                     data.pop(field)
 
+        # The hust.edu.cn email domain is reserved for CAS/SSO accounts.
+        email = data.get("email")
+        if isinstance(email, str) and is_sso_email(email):
+            if email.strip().lower() != (user.email or "").strip().lower():
+                return "Email addresses in the hust.edu.cn domain are reserved for university SSO accounts.", 400
+
         # validate name format only when it actually changes
         name = data.get("name")
         if name is not None and name != user.name:
+            if looks_like_student_id(name):
+                return "This user name is reserved for university accounts.", 400
             if not NAME_PATTERN.fullmatch(name):
                 return "Invalid name: must be 1-32 characters with no whitespace or control characters.", 400
         return None
     except Exception:
         # fail open: guard errors must not break profile updates
         return None
+
+
+def block_empty_password_login():
+    if request.method == "POST" and request.path == "/login":
+        if not request.form.get("password"):
+            return render_template(
+                "login.html",
+                errors=["Your username or password is incorrect"],
+            ), 200
+    return None
+
+
+def guard_registration_identifiers():
+    if request.method == "POST" and request.path == "/register":
+        errors = []
+        if is_sso_email(request.form.get("email", "")):
+            errors.append(
+                "The hust.edu.cn email domain is reserved for university SSO accounts; "
+                "please sign in with the university SSO."
+            )
+        if looks_like_student_id(request.form.get("name", "")):
+            errors.append("This user name is reserved for university accounts.")
+        if errors:
+            return render_template(
+                "register.html",
+                errors=errors,
+                name=request.form.get("name", ""),
+                email=request.form.get("email", ""),
+                password=request.form.get("password", ""),
+            ), 200
+    return None
 
 
 def load(app):
@@ -207,6 +247,8 @@ def load(app):
     if not app.debug:
         app.before_request(redirect_dojo)
     app.before_request(protect_student_id_and_validate_name)
+    app.before_request(block_empty_password_login)
+    app.before_request(guard_registration_identifiers)
 
     app.register_blueprint(dojos)
     app.register_blueprint(dojo)

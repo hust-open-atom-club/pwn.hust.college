@@ -2,6 +2,7 @@ from urllib.parse import urlencode, urljoin
 from urllib.request import urlopen, Request
 from urllib.error import URLError
 import re
+import secrets
 
 from CTFd.models import  Users, db
 from CTFd.utils import user as current_user
@@ -61,7 +62,6 @@ def register_sso(studentID):
     errors = get_errors()
     name = studentID.strip()
     email_address = studentID.strip().lower()+"@hust.edu.cn"
-    password = ""
     bracket_id = None
     oauth_id = _sso_to_oauth_id(studentID)
     # website = request.form.get("website")
@@ -92,10 +92,11 @@ def register_sso(studentID):
         errors.append("That student id has already been used")
         return None
 
+    # SSO accounts authenticate through CAS only: omit the password so it stays
+    # NULL and CTFd rejects local password logins for this account.
     user = Users(
         name=name,
         email=email_address,
-        password=password,
         oauth_id=oauth_id,
         verified=True,
     )
@@ -135,10 +136,33 @@ class CASBackend(object):
             email=username.strip().lower() + "@hust.edu.cn"
         ).first()
         if existing:
+            if existing.oauth_id is not None and existing.oauth_id != oauth_id:
+                return None
             existing.oauth_id = oauth_id
+            # A locally set password must not keep working after binding to CAS.
+            existing.password = secrets.token_urlsafe(32)
             profile = UserProfiles.query.filter_by(user_id=existing.id).first()
-            if profile:
+            student_id = username.strip()
+            if profile is None:
+                conflict = UserProfiles.query.filter_by(
+                    original_stu_id=student_id
+                ).first()
+                if conflict is None:
+                    db.session.add(
+                        UserProfiles(
+                            user_id=existing.id,
+                            original_stu_id=student_id,
+                            is_sso=True,
+                        )
+                    )
+            else:
                 profile.is_sso = True
+                conflict = UserProfiles.query.filter(
+                    UserProfiles.user_id != existing.id,
+                    UserProfiles.original_stu_id == student_id,
+                ).first()
+                if conflict is None:
+                    profile.original_stu_id = student_id
             db.session.commit()
             return existing
         # user will have an "unusable" password

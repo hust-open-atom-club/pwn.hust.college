@@ -1,6 +1,5 @@
 """Dojo content must stay behind its access checks on every path that reaches it."""
 import json
-import re
 from uuid import uuid4
 
 import pytest
@@ -37,12 +36,12 @@ def created_dojos(admin_session):
     def create(spec, official=False):
         response = admin_session.post(CREATE_SPEC, json={"spec": spec})
         assert response.status_code == 200, response.text[:300]
+        # `id~hex` stays unique after a promotion; deleting by bare id could hit a
+        # pre-existing official dojo that shares the slug
         reference = response.json()["dojo"]
+        references.append(reference)
         if official:
             make_dojo_official(reference, admin_session)
-            # official dojos are referenced by their bare id instead of `id~hex`
-            reference = re.search(r"^id:\s*(\S+)", spec, re.MULTILINE).group(1)
-        references.append(reference)
         return reference
 
     yield create
@@ -50,10 +49,17 @@ def created_dojos(admin_session):
         assert admin_session.post(f"{BASE}/dojo/{reference}/delete/", json={}).status_code == 200
 
 
-def create_prerequisite_dojos(create):
+def dojo_modules(admin_session, dojo):
+    response = admin_session.get(f"{BASE}/pwncollege_api/v1/dojo/{dojo}/modules")
+    assert response.status_code == 200, response.text[:300]
+    return [module["id"] for module in response.json()["modules"]]
+
+
+def ensure_prerequisite_dojos(admin_session, create):
     # An official dojo without challenges counts as completed by everyone.
     for dojo_id in PREREQUISITES:
-        create(f"""
+        if admin_session.get(f"{BASE}/pwncollege_api/v1/dojo/{dojo_id}/modules").status_code == 404:
+            create(f"""
 id: {dojo_id}
 type: public
 modules:
@@ -64,16 +70,17 @@ modules:
 
 
 def complete_prerequisites(admin_session, user_id):
+    # the user is locked out of these dojos as well, so an administrator lists their challenges
     for dojo_id in PREREQUISITES:
-        # the user is locked out of these dojos as well, so an administrator looks the ids up
-        challenges = admin_session.get(f"{BASE}/pwncollege_api/v1/dojo/{dojo_id}/module/challenges").json()["challenges"]
-        challenge_id = challenges[0]["challenge_id"]
-        db_sql(
-            "INSERT INTO submissions (challenge_id, user_id, ip, provided, type) "
-            f"VALUES ({challenge_id}, {user_id}, '127.0.0.1', 'flag', 'correct'); "
-            "INSERT INTO solves (id, challenge_id, user_id) "
-            f"VALUES (LAST_INSERT_ID(), {challenge_id}, {user_id});"
-        )
+        for module in dojo_modules(admin_session, dojo_id):
+            challenges = admin_session.get(f"{BASE}/pwncollege_api/v1/dojo/{dojo_id}/{module}/challenges").json()["challenges"]
+            for challenge_id in (challenge["challenge_id"] for challenge in challenges):
+                db_sql(
+                    "INSERT INTO submissions (challenge_id, user_id, ip, provided, type) "
+                    f"VALUES ({challenge_id}, {user_id}, '127.0.0.1', 'flag', 'correct'); "
+                    "INSERT INTO solves (id, challenge_id, user_id) "
+                    f"VALUES (LAST_INSERT_ID(), {challenge_id}, {user_id});"
+                )
 
 
 def module_ids(session, dojo):
@@ -131,7 +138,7 @@ modules:
 
 def test_locked_dojo_closes_direct_paths_to_its_modules(admin_session, random_user, created_dojos):
     user, session = random_user
-    create_prerequisite_dojos(created_dojos)  # the lock page lists them
+    ensure_prerequisite_dojos(admin_session, created_dojos)  # the lock page lists them
     dojo = created_dojos(LOCKED_DOJO)  # a non-official dojo sharing the gated id
 
     page = session.get(f"{BASE}/{dojo}/module")
@@ -158,9 +165,8 @@ def test_locked_dojo_closes_direct_paths_to_its_modules(admin_session, random_us
 
 
 def test_imports_only_reference_official_dojos(admin_session, created_dojos):
-    tag = uuid4().hex[:8]
     source = created_dojos(f"""
-id: unlisted-source-{tag}
+id: unlisted-source-{uuid4().hex[:8]}
 type: private
 modules:
   - id: module
@@ -188,11 +194,11 @@ modules:
     # Once the source is official, importing its module copies the content as before.
     make_dojo_official(source, admin_session)
     wrap = created_dojos(f"""
-id: wrap-{tag}
+id: wrap-{uuid4().hex[:8]}
 type: public
 modules:
   - import:
-      dojo: unlisted-source-{tag}
+      dojo: {source}
       module: module
 """)
     page = admin_session.get(f"{BASE}/{wrap}/module")
@@ -201,20 +207,20 @@ modules:
 
 def test_imported_content_keeps_source_prerequisites(admin_session, random_user, created_dojos):
     user, session = random_user
-    create_prerequisite_dojos(created_dojos)
-    created_dojos(LOCKED_DOJO, official=True)
+    ensure_prerequisite_dojos(admin_session, created_dojos)
+    gated = created_dojos(LOCKED_DOJO, official=True)
     wrap = created_dojos(f"""
 id: wrap-{uuid4().hex[:8]}
 type: public
 modules:
   - import:
-      dojo: pewter
+      dojo: {gated}
       module: module
   - id: own
     challenges:
       - id: borrowed
         import:
-          dojo: pewter
+          dojo: {gated}
           module: module
           challenge: challenge
   - id: open
@@ -252,8 +258,8 @@ modules:
 def test_import_chain_keeps_every_sources_prerequisites(admin_session, random_user, created_dojos):
     user, session = random_user
     tag = uuid4().hex[:8]
-    create_prerequisite_dojos(created_dojos)
-    created_dojos(f"""
+    ensure_prerequisite_dojos(admin_session, created_dojos)
+    origin = created_dojos(f"""
 id: open-source-{tag}
 type: public
 modules:
@@ -262,7 +268,7 @@ modules:
       - id: challenge
         description: OPEN_SOURCE_CHALLENGE
 """, official=True)  # ungated
-    created_dojos(f"""
+    gated = created_dojos(f"""
 id: pewter
 type: public
 modules:
@@ -271,15 +277,15 @@ modules:
       - id: challenge
         description: LOCKED_CHALLENGE
   - import:
-      dojo: open-source-{tag}
+      dojo: {origin}
       module: material
 """, official=True)  # gated, but itself importing from an ungated dojo
-    created_dojos(f"""
+    review = created_dojos(f"""
 id: review-{tag}
 type: public
 modules:
   - import:
-      dojo: pewter
+      dojo: {gated}
       module: module
 """, official=True)  # ungated, but importing from a gated dojo
     wrap = created_dojos(f"""
@@ -287,10 +293,10 @@ id: wrap-{tag}
 type: public
 modules:
   - import:
-      dojo: review-{tag}
+      dojo: {review}
       module: module
   - import:
-      dojo: pewter
+      dojo: {gated}
       module: material
 """)
 

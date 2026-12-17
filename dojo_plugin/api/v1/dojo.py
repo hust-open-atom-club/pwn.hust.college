@@ -28,7 +28,7 @@ from CTFd.models import db, Users, Challenges, Solves
 
 from ...models import (
     Dojos, DojoMembers, DojoAdmins, DojoUsers, Emojis,
-    DojoModules, DojoChallenges, DojoResources,
+    DojoModules, DojoChallenges, DojoResources, import_locked,
 )
 from ...utils.dojo import dojo_accessible, dojo_clone, dojo_from_dir, dojo_from_spec, dojo_route, dojo_admins_only
 
@@ -193,11 +193,10 @@ class GetDojoModules(Resource):
     @dojo_route
     def get(self, dojo):
         query = DojoModules.query.filter_by(dojo=dojo)
-        if not dojo.is_admin():
-            unlocked, _ = dojo.check_prerequisites(get_current_user())
-            if not unlocked:
-                return {"success": True, "modules": []}
+        if dojo.is_locked():
+            return {"success": True, "modules": []}
 
+        if not dojo.is_admin():
             # Module schedules are stored on their challenges and resources.
             query = query.filter(or_(
                 DojoModules.challenges.any(DojoChallenges.visible()),
@@ -218,6 +217,10 @@ class GetDojoModules(Resource):
 class GetDojoModuleChallenges(Resource):
     @dojo_route
     def get(self, dojo, module):
+        user = get_current_user()
+        if dojo.is_locked(user):
+            return {"success": True, "challenges": []}
+
         challenges = [
             dict(id=challenge.id,
                  challenge_id=challenge.challenge_id,
@@ -226,5 +229,6 @@ class GetDojoModuleChallenges(Resource):
                  name=challenge.name,
                  description=challenge.description)
             for challenge in module.visible_challenges()
+            if not import_locked(challenge, user)
         ]
         return {"success": True, "challenges": challenges}

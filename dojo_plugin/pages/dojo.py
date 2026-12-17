@@ -11,7 +11,8 @@ from CTFd.cache import cache
 
 from ..utils import render_markdown, module_visible, module_challenges_visible, is_dojo_admin
 from ..utils.dojo import dojo_route, get_current_dojo_challenge
-from ..models import Dojos, DojoUsers, DojoStudents
+from ..models import Dojos, DojoUsers, DojoStudents, import_locked
+from ..models.config import DOJO_PREREQUISITES
 
 dojo = Blueprint("pwncollege_dojo", __name__)
 
@@ -43,36 +44,39 @@ def get_stats(dojo):
     }
 
 
+def render_locked_dojo(dojo, user):
+    """The lock page, shared by every view that prerequisites close off."""
+    prerequisite_dojos = [
+        Dojos.query.filter(Dojos.id == prerequisite).first()
+        for prerequisite in DOJO_PREREQUISITES.get(dojo.id, [])
+    ]
+    return render_template(
+        "dojo_error.html",
+        prerequisite_dojo_sub=prerequisite_dojos,
+        user=user,
+        dojo_user=DojoUsers.query.filter_by(dojo=dojo, user=user).first(),
+        stats=get_stats(dojo),
+        infos=get_infos(),
+        dojo_locked=dojo,
+    )
+
+
 @dojo.route("/<dojo>")
 @dojo.route("/<dojo>/")
 @dojo_route
 @check_challenge_visibility
 def listing(dojo):
-    infos = get_infos()
     user = get_current_user()
-    dojo_user = DojoUsers.query.filter_by(dojo=dojo, user=user).first()
-    stats = get_stats(dojo)
-    prerequisite_dojo_sub= []
-    if not dojo.is_admin():
-        check_result, prerequisite_dojo = dojo.check_prerequisites(user)
-        
-        # 确保 prerequisite_dojo 不是 None
-        if prerequisite_dojo is None:
-            prerequisite_dojo = []
+    if dojo.is_locked(user):
+        return render_locked_dojo(dojo, user)
 
-        for prerequisite in prerequisite_dojo:
-            prerequisite_dojo_sub.append(Dojos.query.filter(Dojos.id == prerequisite).first())
-        if not check_result:
-            #infos.append("请完成前置关卡 '{}' 后再进入此关卡".format(prerequisite_dojo.dojo_id))
-            return render_template("dojo_error.html", prerequisite_dojo_sub=prerequisite_dojo_sub, user=user, dojo_user=dojo_user, stats=stats, infos=infos,dojo_locked=dojo)  
-        
     return render_template(
         "dojo.html",
         dojo=dojo,
         user=user,
-        dojo_user=dojo_user,
-        stats=stats,
-        infos=infos,
+        dojo_user=DojoUsers.query.filter_by(dojo=dojo, user=user).first(),
+        stats=get_stats(dojo),
+        infos=get_infos(),
     )
 
 
@@ -81,6 +85,9 @@ def listing(dojo):
 @check_challenge_visibility
 def view_module(dojo, module):
     user = get_current_user()
+    if dojo.is_locked(user):
+        return render_locked_dojo(dojo, user)
+
     user_solves = set(solve.challenge_id for solve in (
         module.solves(user=user, ignore_visibility=True, ignore_admins=False) if user else []
     ))
@@ -115,7 +122,8 @@ def view_module(dojo, module):
         "module.html",
         dojo=dojo,
         module=module,
-        challenges=module.visible_challenges(),
+        challenges=[challenge for challenge in module.visible_challenges() if not import_locked(challenge, user)],
+        resources=[resource for resource in module.visible_resources() if not import_locked(resource, user)],
         user_solves=user_solves,
         total_solves=total_solves,
         user=user,

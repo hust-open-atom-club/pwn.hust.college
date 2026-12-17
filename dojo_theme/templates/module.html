@@ -24,11 +24,11 @@
   <br>
   {% endif %}
 
-  {% if module.resources %}
+  {% if resources %}
   <h2 class="row">课程讲解与资料学习</h2>
 
   <div class="accordion" id="resources">
-    {% for resource in module.resources %}
+    {% for resource in resources %}
       {% call(header) accordion_item("resources", loop.index) %}
         {% if header %}
           <h4 class="accordion-item-name">{{ resource.name }}</h4>

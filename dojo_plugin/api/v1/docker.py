@@ -14,7 +14,7 @@ from CTFd.utils.user import get_current_user
 from CTFd.utils.decorators import authed_only
 
 from ...config import HOST_DATA_PATH, INTERNET_FOR_ALL, SECCOMP, USER_FIREWALL_ALLOWED
-from ...models import Dojos, DojoModules, DojoChallenges
+from ...models import Dojos, DojoModules, DojoChallenges, import_locked
 from ...utils import serialize_user_flag, simple_tar, random_home_path, module_challenges_visible, user_ipv4
 from ...utils.dojo import dojo_accessible, get_current_dojo_challenge
 from ...utils.workspace import exec_run
@@ -25,6 +25,9 @@ docker_namespace = Namespace(
 )
 
 CHALLENGE_START_LOCK_TIMEOUT = 30
+
+LOCKED_DOJO_MESSAGE = "This dojo is locked: complete its prerequisite dojos first"
+LOCKED_IMPORT_MESSAGE = "This challenge is locked: complete the prerequisite dojos of the dojo it was imported from"
 
 
 def start_challenge(user, dojo_challenge, practice):
@@ -223,6 +226,8 @@ class RunDocker(Resource):
         dojo = dojo_accessible(dojo_id)
         if not dojo:
             return {"success": False, "error": "Invalid dojo"}
+        if dojo.is_locked(user):
+            return {"success": False, "error": LOCKED_DOJO_MESSAGE}
 
         dojo_challenge = (
             DojoChallenges.query.filter_by(id=challenge_id)
@@ -234,6 +239,8 @@ class RunDocker(Resource):
 
         if not dojo_challenge.visible() and not dojo.is_admin():
             return {"success": False, "error": "Invalid challenge"}
+        if import_locked(dojo_challenge, user):
+            return {"success": False, "error": LOCKED_IMPORT_MESSAGE}
 
         redis_client = redis.from_url(os.environ["REDIS_URL"])
         lock = redis_client.lock(

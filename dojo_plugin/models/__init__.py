@@ -235,6 +235,20 @@ class Dojos(db.Model):
             if prerequisite_dojo is None or not prerequisite_dojo.completed(user):
                 return (False, prerequisite_ids)
         return (True, None)
+
+    def is_locked(self, user=None):
+        """
+        Whether the prerequisite dojos lock this dojo's content for the user.
+        Dojo and platform administrators are never locked out.
+        """
+        if user is None:
+            # check_prerequisites treats a missing user as anonymous
+            user = get_current_user()
+        if self.is_admin(user):
+            return False
+        return not self.check_prerequisites(user)[0]
+
+
 class DojoUsers(db.Model):
     __tablename__ = "dojo_users"
     __mapper_args__ = {"polymorphic_on": "type"}
@@ -378,6 +392,9 @@ class DojoModules(db.Model):
     def visible_challenges(self, user=None):
         return [challenge for challenge in self.challenges if challenge.visible() or self.dojo.is_admin(user=user)]
 
+    def visible_resources(self, user=None):
+        return [resource for resource in self.resources if resource.visible or self.dojo.is_admin(user=user)]
+
     def solves(self, **kwargs):
         return DojoChallenges.solves(module=self, **kwargs)
 
@@ -438,6 +455,8 @@ class DojoChallenges(db.Model):
             kwargs["data"]["icon"] = default.data.get("icon")
             kwargs["data"]["path_override"] = str(default.path)
             kwargs["data"]["level"] = str(default.data.get("level"))
+            # The prerequisites of every dojo the challenge was copied through keep gating it
+            kwargs["data"]["import_dojos"] = [default.dojo.dojo_id, *(default.data.get("import_dojos") or [])]
 
         super().__init__(*args, **kwargs)
 
@@ -590,6 +609,8 @@ class DojoResources(db.Model):
                     if kwargs["data"].get(field) is not None
                     else getattr(default, field, None)
                 )
+            # Same reason as for challenges: the prerequisites follow the whole copy chain
+            kwargs["data"]["import_dojos"] = [default.dojo.dojo_id, *(default.data.get("import_dojos") or [])]
 
         super().__init__(*args, **kwargs)
 
@@ -655,6 +676,20 @@ class DojoResourceVisibilities(db.Model):
     resource = db.relationship("DojoResources", back_populates="visibility")
 
     __repr__ = columns_repr(["resource", "start", "stop"])
+
+
+def import_locked(entry, user=None):
+    """
+    Whether a dojo that an imported challenge or resource was copied through
+    locks it for the user: importing content must not bypass that dojo's
+    prerequisites. Content imported before its sources were recorded, or whose
+    sources have all been deleted, is not gated.
+    """
+    dojo_ids = entry.data.get("import_dojos")
+    if not dojo_ids:
+        return False
+    sources = Dojos.query.filter(Dojos.dojo_id.in_(dojo_ids)).all()
+    return any(source.is_locked(user) for source in sources)
 
 
 class SSHKeys(db.Model):

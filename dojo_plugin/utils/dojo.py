@@ -194,7 +194,7 @@ def dojo_from_spec(data, *, dojo_dir=None, dojo=None):
         except NoResultFound:
             raise AssertionError(error_message)
 
-    # TODO: we probably don't need to restrict imports to official dojos
+    # Every level of import is restricted to official dojos (see assert_importable_dojo)
     import_dojo = (
         assert_one(Dojos.from_id(dojo_data["import"]["dojo"]).filter_by(official=True),
                    "Import dojo `{dojo_data['import']['dojo']}` does not exist")
@@ -244,6 +244,26 @@ def dojo_from_spec(data, *, dojo_dir=None, dojo=None):
         datas_import = [data.get("import", {}) for data in datas]
         return tuple(shadow(id, *datas_import) for id in attrs)
 
+    def assert_importable_dojo(*datas):
+        """
+        Imports may only reference official dojos: the `id~hex` reference of a
+        non-official dojo resolves without the password and membership checks
+        that protect it, so importing from one would expose its content.
+        """
+        (reference_id,) = import_ids(["dojo"], *datas)
+        if not Dojos.from_id(reference_id).filter_by(official=True).first():
+            raise AssertionError(f"Import dojo `{reference_id}` does not exist")
+
+    def import_module(*datas):
+        assert_importable_dojo(*datas)
+        ids = import_ids(["dojo", "module"], *datas)
+        return assert_one(DojoModules.from_id(*ids), f"Import module `{'/'.join(ids)}` does not exist")
+
+    def import_challenge(*datas):
+        assert_importable_dojo(*datas)
+        ids = import_ids(["dojo", "module", "challenge"], *datas)
+        return assert_one(DojoChallenges.from_id(*ids), f"Import challenge `{'/'.join(ids)}` does not exist")
+
     dojo.modules = [
         DojoModules(
             **{kwarg: module_data.get(kwarg) for kwarg in ["id", "name", "description","icon"]},
@@ -253,8 +273,7 @@ def dojo_from_spec(data, *, dojo_dir=None, dojo=None):
                     image=shadow("image", dojo_data, module_data, challenge_data, default=None),
                     challenge=challenge(module_data.get("id"), challenge_data.get("id")) if "import" not in challenge_data else None,
                     visibility=visibility(DojoChallengeVisibilities, dojo_data, module_data, challenge_data),
-                    default=(assert_one(DojoChallenges.from_id(*import_ids(["dojo", "module", "challenge"], dojo_data, module_data, challenge_data)),
-                                        f"Import challenge `{'/'.join(import_ids(['dojo', 'module', 'challenge'], dojo_data, module_data, challenge_data))}` does not exist")
+                    default=(import_challenge(dojo_data, module_data, challenge_data)
                              if "import" in challenge_data else None),
                 )
                 for challenge_data in module_data["challenges"]
@@ -266,8 +285,7 @@ def dojo_from_spec(data, *, dojo_dir=None, dojo=None):
                 )
                 for resource_data in module_data["resources"]
             ] if "resources" in module_data else None,
-            default=(assert_one(DojoModules.from_id(*import_ids(["dojo", "module"], dojo_data, module_data)),
-                                f"Import module `{'/'.join(import_ids(['dojo', 'module'], dojo_data, module_data))}` does not exist")
+            default=(import_module(dojo_data, module_data)
                      if "import" in module_data else None),
             default_visibility=visibility(dict, dojo_data, module_data),
         )

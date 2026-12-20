@@ -69,7 +69,7 @@ class UpdateKey(Resource):
             return {"success": False, "error": "Invalid JSON payload"}, 400
 
         key_value = data.get("ssh_key")
-        if not isinstance(key_value, str) or not key_value:
+        if not isinstance(key_value, str):
             return (
                 {"success": False, "error": "SSH Key does not exist"},
                 400,

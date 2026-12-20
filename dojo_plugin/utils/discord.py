@@ -109,7 +109,9 @@ def get_discord_roles():
     if not DISCORD_BOT_TOKEN:
         return {}
     roles = guild_request("/roles")
-    return {role["name"]: role["id"] for role in roles}
+    if not isinstance(roles, list):
+        return {}
+    return {role["name"]: role["id"] for role in roles if isinstance(role, dict) and "name" in role and "id" in role}
 
 
 def send_channel_message(message, channel=DiscordChannels.NOTIFICATION, logger=getLogger(__name__)):
@@ -156,12 +158,12 @@ def send_user_message(message, discord_id, logger=getLogger(__name__)):
 
 
 def add_role(discord_id, role_name, logger=getLogger(__name__)):
-    roles = get_discord_roles()
-    role_id = roles.get(role_name)
-    if not role_id:
-        logger.debug(f"Role '{role_name}' not found in Discord server, skipping")
-        return
     try:
+        roles = get_discord_roles()
+        role_id = roles.get(role_name)
+        if not role_id:
+            logger.debug(f"Role '{role_name}' not found in Discord server, skipping")
+            return
         guild_request(f"/members/{discord_id}/roles/{role_id}", method="PUT")
     except Exception as e:
         logger.error(f"Failed to add role '{role_name}': {e}")

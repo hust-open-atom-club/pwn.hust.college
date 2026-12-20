@@ -88,9 +88,9 @@ def kook_redirect():
 def kook_disconnect():
     user_id = get_current_user().id
     kook_user = KookUsers.query.filter_by(user_id=user_id).first()
-    kook_user_id = kook_user.kook_id
     if kook_user:
+        kook_user_id = kook_user.kook_id
         db.session.delete(kook_user)
         db.session.commit()
-    send_user_message("当前 KOOK 账号已经和 pwn.hust.college 解绑，如果不是你的操作，请关注账号安全。", kook_user_id)
+        send_user_message("当前 KOOK 账号已经和 pwn.hust.college 解绑，如果不是你的操作，请关注账号安全。", kook_user_id)
     return redirect("/settings#kook")

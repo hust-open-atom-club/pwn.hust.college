@@ -39,8 +39,15 @@ def main():
     if result.returncode != 0:
         error(f"Error: db query exited with code '{result.returncode}'")
 
-    for row in result.stdout.strip().split(b"\n"):
-        key, user_id = row.decode().split("\t")
+    for row in result.stdout.splitlines():
+        if not row:
+            continue
+        parts = row.decode().split("\t", 1)
+        if len(parts) != 2:
+            continue
+        key, user_id = parts
+        if not key.strip() or not user_id.strip():
+            continue
         print(f'command="{enter_path} user_{user_id}" {key}')
 
 

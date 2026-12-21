@@ -19,21 +19,33 @@ ssh_key_namespace = Namespace(
 class UpdateKey(Resource):
     @authed_only
     def post(self):
-        data = request.get_json()
-        key_value = data.get("ssh_key", "")
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return {"success": False, "error": "Invalid JSON payload"}, 400
 
-        if key_value:
-            key_re = "ssh-(rsa|ed25519|dss) AAAA[0-9A-Za-z+/]+[=]{0,2}"
-            key_match = re.match(key_re, key_value)
-            if not key_match:
-                return (
-                    {
-                        "success": False,
-                        "error": f"Invalid SSH Key, expected format: {key_re}"
-                    },
-                    400,
-                )
-            key_value = key_match.group()
+        key_value = data.get("ssh_key")
+        key_re = "ssh-(rsa|ed25519|dss) AAAA[0-9A-Za-z+/]+[=]{0,2}"
+        if not isinstance(key_value, str):
+            return (
+                {
+                    "success": False,
+                    "error": f"Invalid SSH Key, expected format: {key_re}",
+                },
+                400,
+            )
+
+        key_match = re.match(key_re, key_value.strip())
+        if not key_match:
+            return (
+                {
+                    "success": False,
+                    "error": f"Invalid SSH Key, expected format: {key_re}",
+                },
+                400,
+            )
+        key_value = key_match.group()
+        if len(key_value) > 512:
+            return {"success": False, "error": "SSH Key is too long"}, 400
 
         user = get_current_user()
 
@@ -52,8 +64,16 @@ class UpdateKey(Resource):
 
     @authed_only
     def delete(self):
-        data = request.get_json()
-        key_value = data.get("ssh_key", "")
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return {"success": False, "error": "Invalid JSON payload"}, 400
+
+        key_value = data.get("ssh_key")
+        if not isinstance(key_value, str):
+            return (
+                {"success": False, "error": "SSH Key does not exist"},
+                400,
+            )
 
         user = get_current_user()
 

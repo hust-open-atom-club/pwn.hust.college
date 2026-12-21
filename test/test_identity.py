@@ -110,3 +110,24 @@ def test_team_name_and_unrelated_records_are_untouched(identity):
     teams = [{"name": "Team", "members": [member]}]
     assert list(identity.account_rows("/api/v1/scoreboard", teams, True)) == [(member, "id")]
     assert not list(identity.account_rows("/api/v1/users/me/awards", [], False))
+
+
+def test_notification_label_uses_student_id_suffix(identity):
+    assert identity.notification_label(SimpleNamespace(id=7, name="U123456789")) == "Hacker 6789"
+    identity.UserProfiles.query.filter.return_value.all.return_value = [
+        SimpleNamespace(user_id=8, original_stu_id="202412345", is_sso=True),
+        SimpleNamespace(user_id=9, original_stu_id="U2024001234", is_sso=True),
+    ]
+    assert identity.notification_label(SimpleNamespace(id=8, name="202412345")) == "Hacker 2345"
+    assert identity.notification_label(SimpleNamespace(id=9, name="U2024001234")) == "Hacker 1234"
+
+
+def test_notification_label_falls_back_to_name_suffix(identity):
+    identity.UserProfiles.query.filter.return_value.all.return_value = [
+        SimpleNamespace(user_id=10, original_stu_id="alice2024", is_sso=False),
+    ]
+    assert identity.notification_label(SimpleNamespace(id=10, name="alice2024")) == "Hacker 2024"
+
+    identity.UserProfiles.query.filter.return_value.all.return_value = []
+    assert identity.notification_label(SimpleNamespace(id=11, name="张三")) == "Hacker 张三"
+    assert identity.notification_label(SimpleNamespace(id=12, name="Ada")) == "Hacker Ada"

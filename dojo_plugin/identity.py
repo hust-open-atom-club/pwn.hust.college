@@ -40,6 +40,22 @@ def public_label(user):
     return public_name(user.id, user.name, profiles_for([user.id]).get(user.id))
 
 
+def notification_label(user):
+    """QQ solve broadcast label: Hacker + last four digits of the student ID.
+
+    Non-SSO accounts have no student ID, so they keep the last four characters
+    of their account name. Full student IDs are never placed in broadcasts.
+    """
+    profile = profiles_for([user.id]).get(user.id)
+    student_id = profile.original_stu_id if profile and profile.is_sso else None
+    if student_id:
+        digits = re.sub(r"\D", "", student_id)
+        suffix = (digits or student_id)[-4:]
+    else:
+        suffix = (user.name or "").strip()[-4:] or str(user.id)[-4:]
+    return f"Hacker {suffix}"
+
+
 def page_labels(users):
     """Only use on private, uncached responses, never in shared rankings."""
     users = list(users)

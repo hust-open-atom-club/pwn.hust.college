@@ -23,7 +23,7 @@ def auth_check(authorization):
         return {"success": False, "error": "Unauthorized"}, 401
 
     token = parts[1]
-    if not hmac.compare_digest(token, DISCORD_CLIENT_SECRET):
+    if not DISCORD_CLIENT_SECRET or not hmac.compare_digest(token, DISCORD_CLIENT_SECRET):
         return {"success": False, "error": "Unauthorized"}, 401
 
     return None, None
@@ -167,7 +167,7 @@ class CourseMemes(Resource):
 
         if not discord_user:
             return {"success": False, "error": "Discord not linked"}
-        course_start = dojo.course.get("start_date", None)
+        course_start = (dojo.course or {}).get("start_date", None)
         if course_start is None:
             return {"success": False, "error": "No course start"}
         course_start = datetime.fromisoformat(course_start).astimezone(timezone.utc)
@@ -194,7 +194,7 @@ class CourseThanks(Resource):
         if discord_user is None:
             return {"success": False, "error": "Discord not linked"}
 
-        course_start = dojo.course.get("start_date", None)
+        course_start = (dojo.course or {}).get("start_date", None)
         if course_start is None:
             return {"success": False, "error": "No course start"}
         course_start = datetime.fromisoformat(course_start)

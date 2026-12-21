@@ -123,7 +123,7 @@ def grade(dojo, users_query, *, ignore_pending=False):
                     date=str(user_date) + (" *" if extension else ""),
                     weight=weight,
                     progress=f"{checkpoint_solves} / {challenge_count_required}",
-                    credit=bool(checkpoint_solves // (challenge_count_required)),
+                    credit=True if challenge_count_required == 0 else bool(checkpoint_solves // challenge_count_required),
                 ))
 
             if type == "due":
@@ -149,7 +149,7 @@ def grade(dojo, users_query, *, ignore_pending=False):
                     progress = f"{due_solves} (+{late_solves}) / {challenge_count_required}"
 
                 if override is None:
-                    credit = min((due_solves + late_value * capped_late_solves) / challenge_count_required, 1.0)
+                    credit = 1.0 if challenge_count_required == 0 else min((due_solves + late_value * capped_late_solves) / challenge_count_required, 1.0)
                 else:
                     credit = override
                     progress = f"{progress} *"
@@ -177,10 +177,11 @@ def grade(dojo, users_query, *, ignore_pending=False):
                     credit=assessment.get("credit", {}).get(str(user_id), 0.0),
                 ))
 
+        total_weight = sum(grade["weight"] for grade in assessment_grades if "weight" in grade)
         overall_grade = (
             sum(grade["credit"] * grade["weight"] for grade in assessment_grades if "weight" in grade) /
-            sum(grade["weight"] for grade in assessment_grades if "weight" in grade)
-        ) if assessment_grades else 1.0
+            total_weight
+        ) if total_weight else 1.0
         extra_credit = (
             sum(grade["credit"] for grade in assessment_grades if "weight" not in grade)
         )
@@ -258,7 +259,10 @@ def update_identity(dojo):
     if dojo_user and dojo_user.type == "admin":
         return {"success": False, "error": "Cannot identify admin"}
 
-    identity = request.json.get("identity", "").strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("identity", ""), str):
+        return {"success": False, "error": "Invalid identity payload"}, 400
+    identity = data.get("identity", "").strip()
     if not dojo_user:
         dojo_user = DojoStudents(dojo=dojo, user=user, token=identity)
         db.session.add(dojo_user)

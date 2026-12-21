@@ -23,7 +23,7 @@ from CTFd.models import db
 from CTFd.utils.decorators import admins_only, authed_only
 from CTFd.utils.user import get_current_user
 
-from .identity import public_label
+from .identity import notification_label
 from .models import DojoChallenges
 from .utils.dojo import get_current_dojo_challenge
 
@@ -291,7 +291,7 @@ def notify_user_solve(user, challenge):
         "🏆 pwn.hust.college 解题播报\n"
         "恭喜 {} 成功完成题目！\n"
         "道馆：{}\n模块：{}\n题目：{}"
-    ).format(public_label(user), dojo_name, module_name, challenge_name)
+    ).format(notification_label(user), dojo_name, module_name, challenge_name)
     openids = tuple({group.group_openid for group in groups})
     app = current_app._get_current_object()
     _executor.submit(_broadcast, openids, content, app)

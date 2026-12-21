@@ -761,7 +761,7 @@ class KookUsers(db.Model):
 
     user = db.relationship("Users")
 
-    __repr__ = columns_repr(["user", "kook"])
+    __repr__ = columns_repr(["user", "kook_id"])
 
 
 class UserProfiles(db.Model):

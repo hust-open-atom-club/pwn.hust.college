@@ -14,6 +14,7 @@ from CTFd.plugins import bypass_csrf_protection
 from ..models import DojoAdmins, DojoChallenges, DojoMembers, DojoModules, DojoUsers, Dojos
 from ..identity import page_labels
 from ..utils import user_dojos
+from ..utils.container_time import container_created_at
 from ..utils.dojo import dojo_route, generate_ssh_keypair, dojo_update, dojo_admins_only
 
 
@@ -172,7 +173,7 @@ def view_dojo_activity(dojo):
     containers = docker_client.containers.list(filters=filters, ignore_removed=True)
 
     actives = []
-    now = datetime.datetime.now()
+    now = datetime.datetime.now(datetime.timezone.utc)
     for container in containers:
         user_id = container.labels["dojo.user_id"]
         dojo_id = container.labels["dojo.dojo_id"]
@@ -182,8 +183,7 @@ def view_dojo_activity(dojo):
         user = Users.query.filter_by(id=user_id).first()
         challenge = DojoChallenges.from_id(dojo_id, module_id, challenge_id).first()
 
-        created = datetime.datetime.fromisoformat(container.attrs["Created"].split(".")[0])
-        uptime = now - created
+        uptime = now - container_created_at(container)
 
         actives.append(dict(user=user, challenge=challenge, uptime=uptime))
     actives.sort(key=lambda active: active["uptime"])

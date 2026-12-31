@@ -10,6 +10,7 @@ from CTFd.utils.helpers import get_infos
 from CTFd.cache import cache
 
 from ..utils import render_markdown, module_visible, module_challenges_visible, is_dojo_admin
+from ..utils.container_time import container_created_at
 from ..utils.dojo import dojo_route, get_current_dojo_challenge
 from ..models import Dojos, DojoUsers, DojoStudents, import_locked
 from ..models.config import DOJO_PREREQUISITES
@@ -26,12 +27,11 @@ def get_stats(dojo):
     }
     containers = docker_client.containers.list(filters=filters, ignore_removed=True)
 
-    now = datetime.datetime.now()
+    now = datetime.datetime.now(datetime.timezone.utc)
     active = 0.0
     for container in containers:
-        created = container.attrs["Created"].split(".")[0]
-        uptime = now - datetime.datetime.fromisoformat(created)
-        hours = max(uptime.seconds // (60 * 60), 1)
+        uptime = now - container_created_at(container)
+        hours = max(uptime.total_seconds() // 3600, 1)
         active += 1 / hours
 
     # TODO: users and solves query is slow, so we'll just leave it out for now

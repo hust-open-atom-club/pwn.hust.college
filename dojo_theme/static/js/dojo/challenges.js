@@ -1,3 +1,9 @@
+function showChallengeRequestError(item, message) {
+    item.find("#result-message").text(message);
+    item.find("#result-notification").removeClass()
+        .addClass("alert alert-danger alert-dismissable text-center").slideDown();
+}
+
 function submitChallenge(event) {
     event.preventDefault();
     const item = $(event.currentTarget).closest(".accordion-item");
@@ -16,9 +22,17 @@ function submitChallenge(event) {
     if (submission == "pwn.college{practice}") {
         return renderSubmissionResponse({ "data": { "status": "practice", "message": "You have submitted the \"practice\" flag from launching the challenge in Practice mode! This flag is not valid for scoring. Run the challenge in non-practice mode by pressing Start above, then use your solution to get the \"real\" flag and submit it!" } }, item);
     }
+    function submissionFailed() {
+        item.find("#challenge-submit").removeClass("disabled-button").prop("disabled", false);
+        showChallengeRequestError(item, "无法确认提交结果，请检查网络和答题记录后重试。");
+    }
+
     return CTFd.api.post_challenge_attempt(params, body).then(function (response) {
+        if (!response || !response.data) {
+            return submissionFailed();
+        }
         return renderSubmissionResponse(response, item);
-    })
+    }, submissionFailed);
 };
 
 function renderSubmissionResponse(response, item) {
@@ -137,7 +151,7 @@ function startChallenge(event) {
 
     var result_notification = item.find('#result-notification');
     var result_message = item.find('#result-message');
-    result_notification.addClass('alert alert-warning alert-dismissable text-center');
+    result_notification.removeClass().addClass('alert alert-warning alert-dismissable text-center');
     result_message.html("Loading.");
     result_notification.slideDown();
     setTimeout(function loadmsg() {
@@ -147,7 +161,15 @@ function startChallenge(event) {
         }
     }, 500);
 
-    CTFd.fetch('/pwncollege_api/v1/docker', {
+    function startUnconfirmed() {
+        // A lost response may still mean a live workspace. Retrying would replace it.
+        showChallengeRequestError(item, "无法确认启动结果。请先保存输入并刷新页面检查当前环境，重复启动会重建容器。");
+        $("<button>", {type: "button", class: "btn btn-link", text: "刷新页面"})
+            .on("click", () => window.location.reload())
+            .appendTo(result_message);
+    }
+
+    return CTFd.fetch('/pwncollege_api/v1/docker', {
         method: 'POST',
         credentials: 'same-origin',
         headers: {
@@ -167,6 +189,9 @@ function startChallenge(event) {
         }
         return response.json();
     }).then(function (result) {
+        if (!result || typeof result.success !== "boolean") {
+            return startUnconfirmed();
+        }
         var result_notification = item.find('#result-notification');
         var result_message = item.find('#result-message');
 
@@ -198,7 +223,7 @@ function startChallenge(event) {
             item.find("#challenge-submit").removeClass("disabled-button");
             item.find("#challenge-submit").prop("disabled", false);
         }, 10000);
-    });
+    }, startUnconfirmed);
 }
 
 

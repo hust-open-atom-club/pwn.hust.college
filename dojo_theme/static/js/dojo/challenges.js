@@ -1,3 +1,10 @@
+function showChallengeRequestError(item, buttons) {
+    buttons.removeClass("disabled-button").prop("disabled", false);
+    item.find("#result-message").text("无法确认请求结果，请检查网络或刷新页面后重试。");
+    item.find("#result-notification").removeClass()
+        .addClass("alert alert-danger alert-dismissable text-center").slideDown();
+}
+
 function submitChallenge(event) {
     event.preventDefault();
     const item = $(event.currentTarget).closest(".accordion-item");
@@ -17,8 +24,13 @@ function submitChallenge(event) {
         return renderSubmissionResponse({ "data": { "status": "practice", "message": "You have submitted the \"practice\" flag from launching the challenge in Practice mode! This flag is not valid for scoring. Run the challenge in non-practice mode by pressing Start above, then use your solution to get the \"real\" flag and submit it!" } }, item);
     }
     return CTFd.api.post_challenge_attempt(params, body).then(function (response) {
+        if (!response || !response.data) {
+            return showChallengeRequestError(item, item.find("#challenge-submit"));
+        }
         return renderSubmissionResponse(response, item);
-    })
+    }, function () {
+        showChallengeRequestError(item, item.find("#challenge-submit"));
+    });
 };
 
 function renderSubmissionResponse(response, item) {
@@ -137,7 +149,7 @@ function startChallenge(event) {
 
     var result_notification = item.find('#result-notification');
     var result_message = item.find('#result-message');
-    result_notification.addClass('alert alert-warning alert-dismissable text-center');
+    result_notification.removeClass().addClass('alert alert-warning alert-dismissable text-center');
     result_message.html("Loading.");
     result_notification.slideDown();
     setTimeout(function loadmsg() {
@@ -147,7 +159,7 @@ function startChallenge(event) {
         }
     }, 500);
 
-    CTFd.fetch('/pwncollege_api/v1/docker', {
+    return CTFd.fetch('/pwncollege_api/v1/docker', {
         method: 'POST',
         credentials: 'same-origin',
         headers: {
@@ -167,6 +179,9 @@ function startChallenge(event) {
         }
         return response.json();
     }).then(function (result) {
+        if (!result || typeof result.success !== "boolean") {
+            return showChallengeRequestError(item, item.find("#challenge-start, #challenge-practice"));
+        }
         var result_notification = item.find('#result-notification');
         var result_message = item.find('#result-message');
 
@@ -198,6 +213,8 @@ function startChallenge(event) {
             item.find("#challenge-submit").removeClass("disabled-button");
             item.find("#challenge-submit").prop("disabled", false);
         }, 10000);
+    }, function () {
+        showChallengeRequestError(item, item.find("#challenge-start, #challenge-practice"));
     });
 }
 

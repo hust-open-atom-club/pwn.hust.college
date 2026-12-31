@@ -1,5 +1,7 @@
 import collections
+import csv
 import datetime
+import io
 import re
 
 from flask import Blueprint, Response, render_template, request, abort, stream_with_context
@@ -34,11 +36,20 @@ def assessment_name(dojo, assessment):
     return assessment["name"]
 
 
-def grade(dojo, users_query, *, ignore_pending=False):
+def graded_assessments(dojo, ignore_pending, now):
+    for assessment in dojo.course.get("assessments", []):
+        if ignore_pending and assessment["type"] in ("checkpoint", "due"):
+            if datetime.datetime.fromisoformat(assessment["date"]) > now:
+                continue
+        yield assessment
+
+
+def grade(dojo, users_query, *, ignore_pending=False, now=None):
     if isinstance(users_query, Users):
         users_query = Users.query.filter_by(id=users_query.id)
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    included = list(graded_assessments(dojo, ignore_pending, now))
     assessments = dojo.course.get("assessments", [])
 
     assessment_dates = collections.defaultdict(lambda: collections.defaultdict(dict))
@@ -100,12 +111,10 @@ def grade(dojo, users_query, *, ignore_pending=False):
     def result(user_id):
         assessment_grades = []
 
-        for assessment in assessments:
+        for assessment in included:
             type = assessment.get("type")
 
             date = datetime.datetime.fromisoformat(assessment["date"]) if type in ["checkpoint", "due"] else None
-            if ignore_pending and date and date > now:
-                continue
 
             if type == "checkpoint":
                 module_id = assessment["id"]
@@ -343,12 +352,21 @@ def download_all_grades(dojo):
     ignore_pending = request.args.get("ignore_pending") is not None
 
     def stream():
-        assessments = dojo.course.get("assessments", [])
+        now = datetime.datetime.now(datetime.timezone.utc)
+        assessments = list(graded_assessments(dojo, ignore_pending, now))
+        buffer = io.StringIO(newline="")
+        writer = csv.writer(buffer)
+
+        def row(values):
+            buffer.seek(0)
+            buffer.truncate()
+            writer.writerow(values)
+            return buffer.getvalue()
 
         fields = ["student", "user", "letter", "overall"]
-        fields.extend([re.sub(r"[^a-z0-9\-]", "", re.sub(r"\s+", "-", assessment_name(dojo, assessment).lower()))
+        fields.extend([re.sub(r"[^\w-]", "", re.sub(r"\s+", "-", assessment_name(dojo, assessment).lower()))
                        for assessment in assessments])
-        yield ",".join(fields) + "\n"
+        yield row(fields)
 
         students = {student.user_id: student.token for student in dojo.students}
         course_students = dojo.course.get("students", [])
@@ -361,21 +379,18 @@ def download_all_grades(dojo):
             .filter(DojoStudents.dojo == dojo,
                     DojoStudents.token.in_(dojo.course.get("students", [])))
         )
-        grades = sorted(grade(dojo, users, ignore_pending=ignore_pending),
+        grades = sorted(grade(dojo, users, ignore_pending=ignore_pending, now=now),
                         key=lambda grade: grade["overall_grade"],
                         reverse=True)
-        yield from (
-            ",".join(str(value) if not isinstance(value, float) else f"{value:.2f}" for value in [
-                students[grade["user_id"]], grade["user_id"], grade["letter_grade"], grade["overall_grade"],
-                *[float(assessment_grade["credit"]) for assessment_grade in grade["assessment_grades"]],
-            ]) + "\n"
-            for grade in grades
-        )
+        for entry in grades:
+            yield row([
+                students[entry["user_id"]], entry["user_id"], entry["letter_grade"],
+                f'{entry["overall_grade"]:.2f}',
+                *(f'{float(item["credit"]):.2f}' for item in entry["assessment_grades"]),
+            ])
 
-        yield from (
-            ",".join([student, "", "", ""] + [""] * len(dojo.course.get("assessments", []))) + "\n"
-            for student in missing_students
-        )
+        for student in missing_students:
+            yield row([student] + [""] * (len(fields) - 1))
 
     headers = {"Content-Disposition": "attachment; filename=data.csv"}
     return Response(stream_with_context(stream()), headers=headers, mimetype="text/csv")

@@ -56,7 +56,7 @@
           <div class="tab-pane fade show" id="grades" role="tabpanel">
             <h3>{{ name }} current grade in the class: <code style="font-size: 2em">{{ letter_grade }}</code> ({{ "%.2f%%" | format(100 * overall_grade) }})</h3>
             <br>
-            <div id="grades" class="row">
+            <div class="row">
               <div class="col-md-12">
                 <table class="table table-striped">
                   <thead>
@@ -92,10 +92,10 @@
           <div class="tab-pane fade" id="identity" role="tabpanel">
             <form method="post" id="identity-form" autocomplete="off">
               <div class="form-group">
-                <b><label for="enter-name">{{ identity_name }}</label></b>
+                <b><label for="course-identity-input">{{ identity_name }}</label></b>
                 <small class="form-text text-muted">这将共享给本道馆的所有管理员。</small>
                 <br>
-                <input class="form-control" id="identity" name="identity" type="text" value="{{ identity_value or '' }}">
+                <input class="form-control" id="course-identity-input" name="identity" type="text" value="{{ identity_value or '' }}">
               </div>
 
               <div id="identity-results" class="form-group">

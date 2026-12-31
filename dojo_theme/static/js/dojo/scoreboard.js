@@ -1,14 +1,20 @@
+let scoreboardRequestId = 0;
+
 function loadScoreboard(duration, page) {
+    const requestId = ++scoreboardRequestId;
     const dojo = init.dojo;
     const module = init.module || "_";
     const scoreboard = $("#scoreboard");
+    const scoreboardPages = $("#scoreboard-pages");
+    scoreboardPages.empty();
 
     const endpoint = `/pwncollege_api/v1/scoreboard/${dojo}/${module}/${duration}/${page}`;
     scoreboard.empty();
     let message = "Loading."
     scoreboard.html(`<td colspan=6>${message}</td>`);
+    let loading = true;
     setTimeout(function loadmsg() {
-        if (scoreboard.html().includes(message)) {
+        if (loading && requestId === scoreboardRequestId) {
             message += "."
             scoreboard.html(`<td colspan=6>${message}</td>`);
             setTimeout(loadmsg, 1000);
@@ -29,13 +35,16 @@ function loadScoreboard(duration, page) {
             "Content-Type": "application/json"
         },
     }).then(response => {
-        return response.json()
+        if (!response.ok) throw new Error("Scoreboard request failed");
+        return response.json();
     }).then(result => {
+        if (requestId !== scoreboardRequestId) return;
+        loading = false;
         scoreboard.empty();
 
         const standings = result.standings;
         if (result.me) {
-            if (result.me.rank < standings[0].rank)
+            if (!standings.length || result.me.rank < standings[0].rank)
                 standings.splice(0, 0, result.me)
             else if (result.me.rank > standings[standings.length - 1].rank)
                 standings.splice(standings.length, 0, result.me)
@@ -87,8 +96,6 @@ function loadScoreboard(duration, page) {
             scoreboard.append(row);
         });
 
-        const scoreboardPages = $("#scoreboard-pages");
-        scoreboardPages.empty();//A
         if (result.pages.length > 1) {
             result.pages.forEach(i => {
                 const pageButton = $(`
@@ -98,5 +105,9 @@ function loadScoreboard(duration, page) {
                 scoreboardPages.append(pageButton);
             });
         }
+    }).catch(() => {
+        if (requestId !== scoreboardRequestId) return;
+        loading = false;
+        scoreboard.html('<tr><td colspan="6" role="alert">排行榜加载失败，请重新选择时间范围重试。</td></tr>');
     });
 }

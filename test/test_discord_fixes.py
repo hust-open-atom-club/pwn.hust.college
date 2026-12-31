@@ -91,7 +91,7 @@ discord_api = _load_module_from_file(
 class TestDiscordRequestRateLimit:
     """Critical fix 1: discord_request should not block on 429."""
 
-    @patch.object(discord_utils.requests, "request")
+    @patch.object(discord_utils._session, "request")
     def test_429_returns_none_without_sleeping(self, mock_request):
         mock_response = MagicMock()
         mock_response.status_code = 429
@@ -103,7 +103,7 @@ class TestDiscordRequestRateLimit:
         assert result is None
         assert mock_request.call_count == 1  # no retry loop
 
-    @patch.object(discord_utils.requests, "request")
+    @patch.object(discord_utils._session, "request")
     def test_200_json_returns_data(self, mock_request):
         mock_response = MagicMock()
         mock_response.status_code = 200
@@ -112,6 +112,7 @@ class TestDiscordRequestRateLimit:
         mock_request.return_value = mock_response
 
         result = discord_utils.discord_request("/test")
+        mock_request.assert_called_once()
         assert result == {"id": "123"}
 
 

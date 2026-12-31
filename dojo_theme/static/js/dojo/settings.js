@@ -80,28 +80,15 @@ function button_fetch_and_show(name, endpoint, method,data, success_message, con
     });
 }
 
-function copyToClipboard(text) {
-    navigator.clipboard.writeText(text).then(function() {
-        alert("链接已复制到剪贴板!");
-    }, function(err) {
-        console.error('无法复制到剪贴板: ', err);
-    });
-}
-
-function inviteButton(name) {
-    const button = $(`#${name}-button`);
-    const results = $(`#${name}-results`);
-    var join_url = button.attr('data-dojo');
-    var domain = window.location.origin;
-    button.click(()=>{
-        results.empty();    
-        url = domain + join_url;
-        copyToClipboard(url);
+async function copyDojoText(text, successMessage) {
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch {
+        window.prompt("无法访问剪贴板，请手动复制：", text);
+        return;
     }
-    );
+    window.alert(successMessage);
 }
-
-
 
 $(() => {
     form_fetch_and_show("ssh-key", "/pwncollege_api/v1/ssh_key", "POST", "Your public key has been updated");
@@ -119,23 +106,15 @@ $(() => {
     });
     button_fetch_and_show("dojo-delete",  `/dojo/${init.dojo}/delete/`, "POST", {dojo: init.dojo} ,"Dojo has been deleted.",x=> `Are you sure you want to delete the dojo "${x.dojo}"? This action cannot be undone.`);
     
-    inviteButton("dojo-invite");
-    
-    $(".copy-button").click((event) => {
-        let input = $(event.target).parents(".input-group").children("input")[0];
+    $("#dojo-invite-button").on("click", event => {
+        event.preventDefault();
+        const url = new URL(event.currentTarget.dataset.dojo, window.location.origin);
+        copyDojoText(url.href, "链接已复制到剪贴板！");
+    });
+
+    $(".copy-button").on("click", event => {
+        const input = event.currentTarget.closest(".input-group").querySelector("input[name=public_key]");
         input.select();
-        input.setSelectionRange(0, 128);
-        navigator.clipboard.writeText(input.value);
-
-        $(event.target).tooltip({
-            title: "Copied!",
-            trigger: "manual"
-        });
-        $(event.target).tooltip("show");
-
-        setTimeout(function() {
-          $(event.target).tooltip("hide");
-        }, 1500);
-    })
+        copyDojoText(input.value, "部署公钥已复制到剪贴板！");
+    });
 });
-

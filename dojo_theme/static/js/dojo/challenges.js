@@ -1,6 +1,5 @@
-function showChallengeRequestError(item, buttons) {
-    buttons.removeClass("disabled-button").prop("disabled", false);
-    item.find("#result-message").text("无法确认请求结果，请检查网络或刷新页面后重试。");
+function showChallengeRequestError(item, message) {
+    item.find("#result-message").text(message);
     item.find("#result-notification").removeClass()
         .addClass("alert alert-danger alert-dismissable text-center").slideDown();
 }
@@ -23,14 +22,17 @@ function submitChallenge(event) {
     if (submission == "pwn.college{practice}") {
         return renderSubmissionResponse({ "data": { "status": "practice", "message": "You have submitted the \"practice\" flag from launching the challenge in Practice mode! This flag is not valid for scoring. Run the challenge in non-practice mode by pressing Start above, then use your solution to get the \"real\" flag and submit it!" } }, item);
     }
+    function submissionFailed() {
+        item.find("#challenge-submit").removeClass("disabled-button").prop("disabled", false);
+        showChallengeRequestError(item, "无法确认提交结果，请检查网络和答题记录后重试。");
+    }
+
     return CTFd.api.post_challenge_attempt(params, body).then(function (response) {
         if (!response || !response.data) {
-            return showChallengeRequestError(item, item.find("#challenge-submit"));
+            return submissionFailed();
         }
         return renderSubmissionResponse(response, item);
-    }, function () {
-        showChallengeRequestError(item, item.find("#challenge-submit"));
-    });
+    }, submissionFailed);
 };
 
 function renderSubmissionResponse(response, item) {
@@ -159,6 +161,14 @@ function startChallenge(event) {
         }
     }, 500);
 
+    function startUnconfirmed() {
+        // A lost response may still mean a live workspace. Retrying would replace it.
+        showChallengeRequestError(item, "无法确认启动结果。请先保存输入并刷新页面检查当前环境，重复启动会重建容器。");
+        $("<button>", {type: "button", class: "btn btn-link", text: "刷新页面"})
+            .on("click", () => window.location.reload())
+            .appendTo(result_message);
+    }
+
     return CTFd.fetch('/pwncollege_api/v1/docker', {
         method: 'POST',
         credentials: 'same-origin',
@@ -180,7 +190,7 @@ function startChallenge(event) {
         return response.json();
     }).then(function (result) {
         if (!result || typeof result.success !== "boolean") {
-            return showChallengeRequestError(item, item.find("#challenge-start, #challenge-practice"));
+            return startUnconfirmed();
         }
         var result_notification = item.find('#result-notification');
         var result_message = item.find('#result-message');
@@ -213,9 +223,7 @@ function startChallenge(event) {
             item.find("#challenge-submit").removeClass("disabled-button");
             item.find("#challenge-submit").prop("disabled", false);
         }, 10000);
-    }, function () {
-        showChallengeRequestError(item, item.find("#challenge-start, #challenge-practice"));
-    });
+    }, startUnconfirmed);
 }
 
 

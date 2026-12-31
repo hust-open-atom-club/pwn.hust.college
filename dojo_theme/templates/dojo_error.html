@@ -33,6 +33,7 @@
   <h2 class="row">道馆模块</h2>
   <br>
   <ul class="card-list">
+    {% set progress = dojo_locked.module_progress(user) %}
     {% for module in dojo_locked.modules %}
     <a class="text-decoration-none">
       {# TODO: card-active, card-hidden #}
@@ -43,7 +44,7 @@
             {{ module_icon_lock(icon="/themes/dojo_theme/static/img/dojo/{}.svg".format(module.data.icon) if (module.data.icon) else None) }}  
             {% endif %}
           <p class="card-text">
-            {{ module.challenge_progress(user) | join(" / ") }}
+            {{ progress[module.module_index] | join(" / ") }}
           </p>
         </div>
       </li>

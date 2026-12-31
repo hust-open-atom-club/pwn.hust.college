@@ -276,6 +276,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!response.ok || !data.success) throw new Error(data.error || '操作失败');
     return data;
   }
+  function refreshSubscriptions() {
+    // A fragment-only navigation does not fetch the server-rendered group list.
+    history.replaceState(history.state, '', '#qq-notify');
+    window.location.reload();
+  }
   const form = document.getElementById('qq-bind-form');
   const result = document.getElementById('qq-bind-result');
   form.addEventListener('submit', async event => {
@@ -286,7 +291,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await post('/qq-notify/bind', {code: form.elements.code.value.trim()});
       result.textContent = '绑定成功：' + data.group.name;
       form.reset();
-      window.location.assign('/settings#qq-notify');
+      refreshSubscriptions();
     } catch (error) { result.textContent = error.message; }
     finally { button.disabled = false; }
   });
@@ -296,7 +301,7 @@ document.addEventListener('DOMContentLoaded', () => {
       button.disabled = true;
       try {
         await post('/qq-notify/unbind/' + Number(button.dataset.group), {});
-        window.location.assign('/settings#qq-notify');
+        refreshSubscriptions();
       } catch (error) {
         result.textContent = error.message;
         button.disabled = false;

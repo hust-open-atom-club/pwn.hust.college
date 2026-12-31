@@ -87,7 +87,7 @@
               {{ module_icon(icon="/themes/dojo_theme/static/img/dojo/{}.svg".format(module.data.icon) if (module.data.icon) else None) }}  
             {% endif %}
           <p class="card-text">
-            {{ module.solves(user=user, ignore_visibility=True, ignore_admins=False).count() if user else 0 }} / {{ module.visible_challenges() | length }}
+            {{ module.challenge_progress(user) | join(" / ") }}
           </p>
         </div>
       </li>

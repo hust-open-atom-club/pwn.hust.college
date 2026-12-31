@@ -392,6 +392,17 @@ class DojoModules(db.Model):
     def visible_challenges(self, user=None):
         return [challenge for challenge in self.challenges if challenge.visible() or self.dojo.is_admin(user=user)]
 
+    def challenge_progress(self, user):
+        challenges = [c for c in self.visible_challenges(user=user) if not import_locked(c, user)]
+        if not user or not challenges:
+            return 0, len(challenges)
+
+        solved = {
+            solve.challenge_id
+            for solve in self.solves(user=user, ignore_visibility=True, ignore_admins=False)
+        }
+        return sum(c.challenge_id in solved for c in challenges), len(challenges)
+
     def visible_resources(self, user=None):
         return [resource for resource in self.resources if resource.visible or self.dojo.is_admin(user=user)]
 

@@ -213,6 +213,28 @@ class Dojos(db.Model):
             solve_count=len(self.challenges)
         ).add_column(sq.columns.last_solve).order_by(sq.columns.last_solve).all()
 
+    def module_progress(self, user):
+        admin = self.is_admin(user=user)
+        visible = [c for c in self.challenges if admin or c.visible()]
+        source_ids = {source_id for c in visible for source_id in (c.data.get("import_dojos") or [])}
+        locked = set()
+        if source_ids:
+            sources = Dojos.query.filter(Dojos.dojo_id.in_(source_ids)).all()
+            locked = {source.dojo_id for source in sources if source.is_locked(user)}
+
+        solved = set()
+        if user and visible:
+            solves = self.solves(user=user, ignore_visibility=True, ignore_admins=False)
+            solved = {challenge_id for challenge_id, in solves.with_entities(Solves.challenge_id)}
+
+        progress = {module.module_index: (0, 0) for module in self.modules}
+        for challenge in visible:
+            if not locked.isdisjoint(challenge.data.get("import_dojos") or []):
+                continue
+            done, total = progress[challenge.module_index]
+            progress[challenge.module_index] = (done + (challenge.challenge_id in solved), total + 1)
+        return progress
+
     def completed(self, user):
         return self.solves(user=user, ignore_visibility=True, ignore_admins=False).count() == len(self.challenges)
 

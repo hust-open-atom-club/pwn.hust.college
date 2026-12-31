@@ -77,6 +77,7 @@
   <h2 class="row">道馆模块</h2>
   <br>
   <ul class="card-list">
+    {% set progress = dojo.module_progress(user) %}
     {% for module in dojo.modules %}
     <a class="text-decoration-none" href="{{ url_for('pwncollege_dojo.view_module', dojo=dojo_id, module=module.id) }}">
       {# TODO: card-active, card-hidden #}
@@ -87,7 +88,7 @@
               {{ module_icon(icon="/themes/dojo_theme/static/img/dojo/{}.svg".format(module.data.icon) if (module.data.icon) else None) }}  
             {% endif %}
           <p class="card-text">
-            {{ module.solves(user=user, ignore_visibility=True, ignore_admins=False).count() if user else 0 }} / {{ module.visible_challenges() | length }}
+            {{ progress[module.module_index] | join(" / ") }}
           </p>
         </div>
       </li>
